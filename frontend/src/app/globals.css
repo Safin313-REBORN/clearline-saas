@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-hairline: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --ink-primary: #0F172A;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+
+  --brand-primary: #0F4C5C;
+  --brand-hover: #0A3744;
+  --brand-tint: #E6F0F2;
+  --brand-border: #B8D4DA;
+
+  --status-safe-text: #15803D;
+  --status-safe-bg: #F0FDF4;
+  --status-safe-border: #BBF7D0;
+
+  --status-upcoming-text: #B45309;
+  --status-upcoming-bg: #FFFBEB;
+  --status-upcoming-border: #FDE68A;
+
+  --status-urgent-text: #B91C1C;
+  --status-urgent-bg: #FEF2F2;
+  --status-urgent-border: #FECACA;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.025em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--brand-tint);
+    color: var(--ink-primary);
+  }
+}
+
+@layer utilities {
+  .tabular-mono {
+    font-family: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom hairline range input for Swiss-fintech calculator */
+input[type="range"].cl-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: #E2E8F0;
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type="range"].cl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: #0F4C5C;
+  border: 2px solid #FFFFFF;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #0F4C5C;
+  cursor: pointer;
+}
+
+input[type="range"].cl-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  background: #0F4C5C;
+  border: 2px solid #FFFFFF;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #0F4C5C;
+  cursor: pointer;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-packet {
+    position: static !important;
+    inset: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

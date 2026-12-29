@@ -1,0 +1,11 @@
+{
+  "name": "clearline-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node sqat.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.51.1"
+  }
+}

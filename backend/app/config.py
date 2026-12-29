@@ -1,0 +1,78 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def normalize_async_database_url(url: str) -> str:
+    """Normalize Render postgres:// or postgresql:// URLs to postgresql+asyncpg://."""
+    if url.startswith("postgres://"):
+        return "postgresql+asyncpg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://") and "+asyncpg" not in url:
+        return "postgresql+asyncpg://" + url[len("postgresql://") :]
+    return url
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    ENV: str = "development"
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/clearline_saas"
+    JWT_SECRET: str = "dev-insecure-secret-change-in-production-32bytes"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    CRON_SECRET: str = "dev-cron-secret-change-in-production-32bytes"
+
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    COOKIE_SECURE: bool = False
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    REFRESH_COOKIE_NAME: str = "clearline_refresh"
+
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
+
+    RATE_LIMIT_AUTH_MAX: int = 25
+    RATE_LIMIT_AUTH_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_UPLOAD_MAX: int = 20
+    RATE_LIMIT_UPLOAD_WINDOW_SECONDS: int = 60
+
+    FREE_PLAN_ITEM_LIMIT: int = 5
+
+    STRIPE_TEST_MODE: bool = True
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+    STRIPE_PRICE_PERSONAL_MONTHLY: str = ""
+    STRIPE_PRICE_PERSONAL_ANNUAL: str = ""
+    STRIPE_PRICE_HOUSEHOLD_MONTHLY: str = ""
+    STRIPE_PRICE_HOUSEHOLD_ANNUAL: str = ""
+
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = "alerts@clearline.example"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _normalize_db_url(cls, value: str) -> str:
+        return normalize_async_database_url(value)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        # Never allow wildcard origin when credentials are enabled.
+        return [o for o in origins if o != "*"]
+
+    @property
+    def async_database_url(self) -> str:
+        return normalize_async_database_url(self.DATABASE_URL)
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENV.lower() == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

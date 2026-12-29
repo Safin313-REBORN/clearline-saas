@@ -12,6 +12,8 @@ PlanTier = Literal["free", "personal", "household"]
 
 # --- Auth ---
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=160)
@@ -19,6 +21,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
 
@@ -53,6 +57,8 @@ class PaginatedResponse(BaseModel):
 
 # --- Subscriptions ---
 class SubscriptionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     vendor_name: str = Field(min_length=1, max_length=160)
     category: str = Field(default="Software", min_length=1, max_length=80)
     amount_cents: int = Field(ge=0, le=100_000_000)
@@ -69,6 +75,8 @@ class SubscriptionCreate(BaseModel):
 
 
 class SubscriptionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     vendor_name: str | None = Field(default=None, min_length=1, max_length=160)
     category: str | None = Field(default=None, min_length=1, max_length=80)
     amount_cents: int | None = Field(default=None, ge=0, le=100_000_000)
@@ -107,6 +115,8 @@ class SubscriptionResponse(BaseModel):
 
 # --- Warranties ---
 class WarrantyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     item_name: str = Field(min_length=1, max_length=200)
     brand: str = Field(default="", max_length=120)
     model_number: str | None = Field(default=None, max_length=120)
@@ -122,6 +132,8 @@ class WarrantyCreate(BaseModel):
 
 
 class WarrantyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     item_name: str | None = Field(default=None, min_length=1, max_length=200)
     brand: str | None = Field(default=None, max_length=120)
     model_number: str | None = Field(default=None, max_length=120)
@@ -160,6 +172,8 @@ class WarrantyResponse(BaseModel):
 
 # --- Documents ---
 class DocumentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     doc_title: str = Field(min_length=1, max_length=200)
     doc_type: DocumentType = "other"
     issuer: str = Field(default="", max_length=160)
@@ -172,6 +186,8 @@ class DocumentCreate(BaseModel):
 
 
 class DocumentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     doc_title: str | None = Field(default=None, min_length=1, max_length=200)
     doc_type: DocumentType | None = None
     issuer: str | None = Field(default=None, max_length=160)
@@ -257,6 +273,8 @@ class HouseholdResponse(BaseModel):
 
 
 class HouseholdInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     role: Literal["member"] = "member"
 
@@ -277,6 +295,8 @@ class AlertLogResponse(BaseModel):
 
 # --- Billing ---
 class CheckoutSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     plan: Literal["personal", "household"]
     interval: Literal["monthly", "annual"] = "annual"
 

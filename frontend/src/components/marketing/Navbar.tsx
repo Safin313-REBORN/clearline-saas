@@ -39,7 +39,7 @@ export function Navbar() {
 
         <div className="hidden md:flex items-center gap-3 shrink-0">
           <Link
-            href="/sign-in"
+            href="/login"
             className="text-[13.5px] font-medium text-ink-secondary hover:text-ink-primary px-3 py-1.5 transition-colors whitespace-nowrap"
           >
             Sign in
@@ -76,7 +76,7 @@ export function Navbar() {
           </nav>
           <div className="pt-3 border-t border-hairline flex flex-col gap-2">
             <Link
-              href="/sign-in"
+              href="/login"
               onClick={() => setMobileOpen(false)}
               className={buttonClasses({ variant: "secondary", size: "md", className: "w-full" })}
             >

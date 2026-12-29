@@ -146,10 +146,10 @@ export function RecordDrawer() {
     ]);
   }
 
-  function mapZodIssues(issues: Array<{ path: (string | number)[]; message: string }>) {
+  function mapZodIssues(issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>) {
     const next: Record<string, string> = {};
     for (const issue of issues) {
-      next[String(issue.path[0])] = issue.message;
+      next[String(issue.path[0] ?? "")] = issue.message;
     }
     return next;
   }

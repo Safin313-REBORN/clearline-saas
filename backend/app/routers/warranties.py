@@ -102,6 +102,20 @@ async def create_warranty(
     return WarrantyResponse.model_validate(record)
 
 
+@router.get("/{warranty_id}", response_model=WarrantyResponse)
+async def get_warranty(
+    warranty_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
+    record = result.scalar_one_or_none()
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
+    await assert_record_access(db, record, current_user)
+    return WarrantyResponse.model_validate(record)
+
+
 @router.patch("/{warranty_id}", response_model=WarrantyResponse)
 async def update_warranty(
     warranty_id: uuid.UUID,

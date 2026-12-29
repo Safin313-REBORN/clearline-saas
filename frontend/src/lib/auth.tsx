@@ -4,6 +4,27 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { apiFetch, setAccessToken, silentRefresh } from "@/lib/api";
 import type { ApiUser, AuthTokenResponse } from "@/types/api";
 
+const SESSION_HINT_KEY = "clearline_has_session";
+
+function setSessionHint(active: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+function hasSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 interface AuthContextValue {
   user: ApiUser | null;
   isLoading: boolean;
@@ -26,9 +47,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    // Skip eager session refresh on the public marketing landing page to avoid noise 401s.
     const path = typeof window !== "undefined" ? window.location.pathname : "/";
-    if (path === "/") {
+    // Only attempt silent refresh when a session hint exists or user directly opens /app
+    if (path === "/" || !hasSessionHint()) {
       setIsLoading(false);
       return;
     }
@@ -37,8 +58,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
       if (refreshed?.user) {
         setUser(refreshed.user);
+        setSessionHint(true);
       } else {
         setUser(null);
+        setSessionHint(false);
       }
       setIsLoading(false);
     })();
@@ -55,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
     setAccessToken(data.access_token);
+    setSessionHint(true);
     setUser(data.user);
     return data.user;
   }, []);
@@ -68,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ currency: "USD", ...payload }),
       });
       setAccessToken(data.access_token);
+      setSessionHint(true);
       setUser(data.user);
       return data.user;
     },
@@ -84,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore network errors during sign out
     }
     setAccessToken(null);
+    setSessionHint(false);
     setUser(null);
   }, []);
 
@@ -94,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return me;
     } catch {
       setUser(null);
+      setSessionHint(false);
       return null;
     }
   }, []);

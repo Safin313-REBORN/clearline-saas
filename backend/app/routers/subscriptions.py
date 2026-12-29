@@ -91,6 +91,20 @@ async def create_subscription(
     return SubscriptionResponse.model_validate(record)
 
 
+@router.get("/{subscription_id}", response_model=SubscriptionResponse)
+async def get_subscription(
+    subscription_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
+    record = result.scalar_one_or_none()
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found.")
+    await assert_record_access(db, record, current_user)
+    return SubscriptionResponse.model_validate(record)
+
+
 @router.patch("/{subscription_id}", response_model=SubscriptionResponse)
 async def update_subscription(
     subscription_id: uuid.UUID,

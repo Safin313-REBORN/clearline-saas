@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && !user) {
-      router.replace("/sign-in");
+      router.replace("/login");
     }
   }, [isLoading, user, router]);
 
@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleSignOut() {
     setAccountOpen(false);
     await logout();
-    router.push("/sign-in");
+    router.push("/login");
   }
 
   const sidebarContent = (

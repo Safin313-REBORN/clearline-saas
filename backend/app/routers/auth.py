@@ -1,4 +1,6 @@
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
@@ -7,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.database import get_db
 from app.deps import get_client_ip, get_current_user
-from app.models import Household, HouseholdMember, RefreshToken, User
+from app.models import Household, HouseholdMember, RefreshToken, User, Warranty
 from app.schemas import AuthTokenResponse, LoginRequest, RegisterRequest, UserResponse
 from app.security import (
     create_access_token,
@@ -257,3 +259,28 @@ async def logout(
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
     return UserResponse.model_validate(current_user)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Clean up uploaded receipt files owned by this user before cascading deletion.
+    upload_dir = Path(get_settings().UPLOAD_DIR).resolve()
+    war_res = await db.execute(
+        select(Warranty.receipt_storage_key).where(
+            Warranty.owner_id == current_user.id,
+            Warranty.receipt_storage_key.is_not(None),
+        )
+    )
+    for key in war_res.scalars().all():
+        if key:
+            target = upload_dir / os.path.basename(key)
+            if target.exists():
+                target.unlink(missing_ok=True)
+
+    await db.delete(current_user)
+    await db.commit()
+    _clear_refresh_cookie(response)

@@ -1,0 +1,330 @@
+import hashlib
+import hmac
+import json
+import time
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import jwt
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.database import get_session_factory
+from app.models import User
+from app.security import rate_limiter
+from tests.conftest import register_and_auth
+
+VALID_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
+
+
+def _sign_stripe(payload: bytes, secret: str) -> str:
+    ts = int(time.time())
+    signed = f"{ts}.".encode() + payload
+    sig = hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
+    return f"t={ts},v1={sig}"
+
+
+async def test_idor_blocked_across_all_resources(client: AsyncClient):
+    _, token_a = await register_and_auth(client, email="victim@example.com", full_name="Victim A")
+    _, token_b = await register_and_auth(client, email="attacker@example.com", full_name="Attacker B")
+    ha = {"Authorization": f"Bearer {token_a}"}
+    hb = {"Authorization": f"Bearer {token_b}"}
+    today = date.today()
+
+    sub = await client.post(
+        "/api/v1/subscriptions",
+        headers=ha,
+        json={
+            "vendor_name": "Secret Sub",
+            "amount_cents": 4900,
+            "billing_cycle": "monthly",
+            "next_billing_date": (today + timedelta(days=5)).isoformat(),
+        },
+    )
+    assert sub.status_code == 201
+    sub_id = sub.json()["id"]
+
+    war = await client.post(
+        "/api/v1/warranties",
+        headers=ha,
+        json={
+            "item_name": "Secret Laptop",
+            "serial_number": "VICTIM-SN-1",
+            "purchase_date": today.isoformat(),
+            "purchase_price_cents": 250000,
+            "warranty_expiry_date": (today + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert war.status_code == 201
+    war_id = war.json()["id"]
+
+    up = await client.post(
+        f"/api/v1/warranties/{war_id}/receipt",
+        headers=ha,
+        files={"file": ("receipt.png", VALID_PNG, "image/png")},
+    )
+    assert up.status_code == 200
+
+    doc = await client.post(
+        "/api/v1/documents",
+        headers=ha,
+        json={
+            "doc_title": "Secret Passport",
+            "doc_type": "passport",
+            "expiry_date": (today + timedelta(days=200)).isoformat(),
+        },
+    )
+    assert doc.status_code == 201
+    doc_id = doc.json()["id"]
+
+    # Every single cross-account access attempt must be blocked (403/404, never 200).
+    for method, path, kwargs in [
+        ("GET", f"/api/v1/subscriptions/{sub_id}", {}),
+        ("PATCH", f"/api/v1/subscriptions/{sub_id}", {"json": {"vendor_name": "Hacked"}}),
+        ("DELETE", f"/api/v1/subscriptions/{sub_id}", {}),
+        ("GET", f"/api/v1/warranties/{war_id}", {}),
+        ("PATCH", f"/api/v1/warranties/{war_id}", {"json": {"item_name": "Hacked"}}),
+        ("DELETE", f"/api/v1/warranties/{war_id}", {}),
+        ("GET", f"/api/v1/warranties/{war_id}/receipt", {}),
+        ("GET", f"/api/v1/warranties/{war_id}/claim-pdf", {}),
+        ("GET", f"/api/v1/documents/{doc_id}", {}),
+        ("PATCH", f"/api/v1/documents/{doc_id}", {"json": {"doc_title": "Hacked"}}),
+        ("DELETE", f"/api/v1/documents/{doc_id}", {}),
+    ]:
+        res = await client.request(method, path, headers=hb, **kwargs)
+        assert res.status_code in (403, 404), f"IDOR leak on {method} {path}: {res.status_code}"
+
+
+async def test_expired_and_tampered_jwt_and_refresh_family_revocation(client: AsyncClient, monkeypatch):
+    data, _ = await register_and_auth(client, email="tokenabuse@example.com")
+    user_id = data["user"]["id"]
+    settings = get_settings()
+
+    # 1. Expired JWT rejected (401)
+    past = int((datetime.now(UTC) - timedelta(minutes=30)).timestamp())
+    expired_token = jwt.encode(
+        {"sub": user_id, "type": "access", "iat": past - 900, "exp": past},
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    res_exp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"})
+    assert res_exp.status_code == 401
+
+    # 2. Tampered JWT signature rejected (401)
+    tampered_token = jwt.encode(
+        {"sub": user_id, "type": "access", "iat": int(time.time()), "exp": int(time.time()) + 900},
+        "wrong-attacker-secret-key-32bytes-minimum",
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    res_tamp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tampered_token}"})
+    assert res_tamp.status_code == 401
+
+    # 3. Logged-out refresh token rejected and triggers refresh-family revocation on replay
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "tokenabuse@example.com", "password": "CorrectHorse99!"},
+    )
+    assert login.status_code == 200
+    rt = login.cookies.get("clearline_refresh")
+    assert rt
+    client.cookies.set("clearline_refresh", rt)
+    lo = await client.post("/api/v1/auth/logout")
+    assert lo.status_code == 200
+
+    client.cookies.set("clearline_refresh", rt)
+    replay = await client.post("/api/v1/auth/refresh")
+    assert replay.status_code == 401
+    assert replay.json()["detail"]["code"] == "REFRESH_TOKEN_REUSE_DETECTED"
+
+    # 4. Brute-force login burst triggers 429
+    rate_limiter.reset()
+    monkeypatch.setattr(settings, "RATE_LIMIT_AUTH_MAX", 4)
+    for _ in range(4):
+        bad = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "bruteforce@example.com", "password": "WrongPassword!"},
+        )
+        assert bad.status_code == 401
+    burst = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "bruteforce@example.com", "password": "WrongPassword!"},
+    )
+    assert burst.status_code == 429
+
+
+async def test_sql_injection_and_mass_assignment_defense(client: AsyncClient):
+    # Mass assignment on /register MUST be rejected with 422
+    mass_reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "mass@example.com",
+            "password": "StrongPassword123!",
+            "full_name": "Mass Assign",
+            "plan_tier": "household",
+        },
+    )
+    assert mass_reg.status_code == 422
+
+    _, token = await register_and_auth(client, email="sqli@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    today = date.today()
+
+    sub = await client.post(
+        "/api/v1/subscriptions",
+        headers=headers,
+        json={
+            "vendor_name": "Legit Service",
+            "amount_cents": 1000,
+            "billing_cycle": "monthly",
+            "next_billing_date": (today + timedelta(days=5)).isoformat(),
+        },
+    )
+    assert sub.status_code == 201
+    sub_id = sub.json()["id"]
+
+    # Mass assignment of owner_id on PATCH MUST be rejected with 422
+    mass_patch = await client.patch(
+        f"/api/v1/subscriptions/{sub_id}",
+        headers=headers,
+        json={"owner_id": str(uuid.uuid4())},
+    )
+    assert mass_patch.status_code == 422
+
+    # SQL injection payloads in search/filter queries return safely without leaking/dropping data
+    for payload in ["' OR '1'='1", '"; DROP TABLE users; --', "1' UNION SELECT null--"]:
+        r = await client.get("/api/v1/subscriptions", headers=headers, params={"search": payload})
+        assert r.status_code == 200
+        assert r.json()["total"] == 0
+
+    async with get_session_factory()() as db:
+        users = (await db.execute(select(User))).scalars().all()
+        assert len(users) >= 1
+
+
+async def test_malicious_file_uploads_rejected(client: AsyncClient):
+    _, token = await register_and_auth(client, email="uploadsec@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    today = date.today()
+
+    war = await client.post(
+        "/api/v1/warranties",
+        headers=headers,
+        json={
+            "item_name": "Router",
+            "serial_number": "RTR-01",
+            "purchase_date": today.isoformat(),
+            "purchase_price_cents": 19900,
+            "warranty_expiry_date": (today + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert war.status_code == 201
+    war_id = war.json()["id"]
+
+    for fname, body, mime in [
+        ("xss.html", b"<script>alert(1)</script>", "text/html"),
+        ("xss.svg", b'<svg onload="alert(1)"></svg>', "image/svg+xml"),
+        ("receipt.pdf", b"MZ\x90\x00\x03\x00\x00\x00fake-pe-exe", "application/pdf"),
+    ]:
+        res = await client.post(
+            f"/api/v1/warranties/{war_id}/receipt",
+            headers=headers,
+            files={"file": (fname, body, mime)},
+        )
+        assert res.status_code in (400, 415), f"Accepted dangerous file {fname}: {res.status_code}"
+
+    # >10MB file rejected with 413
+    oversized = b"%PDF-1.4\n" + b"A" * (10 * 1024 * 1024 + 128)
+    big = await client.post(
+        f"/api/v1/warranties/{war_id}/receipt",
+        headers=headers,
+        files={"file": ("big.pdf", oversized, "application/pdf")},
+    )
+    assert big.status_code == 413
+
+
+async def test_plan_cap_webhook_forgery_and_account_self_deletion(client: AsyncClient):
+    data, token = await register_and_auth(client, email="selfdel@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    user_id = data["user"]["id"]
+    today = date.today()
+
+    # Fill free 5-item cap (1 warranty w/ receipt + 4 subs)
+    w = await client.post(
+        "/api/v1/warranties",
+        headers=headers,
+        json={
+            "item_name": "Keyboard",
+            "serial_number": "KB-001",
+            "purchase_date": today.isoformat(),
+            "purchase_price_cents": 15000,
+            "warranty_expiry_date": (today + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert w.status_code == 201
+    war_id = w.json()["id"]
+    up = await client.post(
+        f"/api/v1/warranties/{war_id}/receipt",
+        headers=headers,
+        files={"file": ("kb.png", VALID_PNG, "image/png")},
+    )
+    assert up.status_code == 200
+    receipt_key = up.json()["receipt_storage_key"]
+    receipt_path = Path(get_settings().UPLOAD_DIR).resolve() / receipt_key
+    assert receipt_path.exists()
+
+    for i in range(4):
+        s = await client.post(
+            "/api/v1/subscriptions",
+            headers=headers,
+            json={
+                "vendor_name": f"Sub {i}",
+                "amount_cents": 500,
+                "billing_cycle": "monthly",
+                "next_billing_date": (today + timedelta(days=10)).isoformat(),
+            },
+        )
+        assert s.status_code == 201
+
+    # 6th item blocked with 402
+    sixth = await client.post(
+        "/api/v1/subscriptions",
+        headers=headers,
+        json={
+            "vendor_name": "Sixth Sub",
+            "amount_cents": 500,
+            "billing_cycle": "monthly",
+            "next_billing_date": (today + timedelta(days=10)).isoformat(),
+        },
+    )
+    assert sixth.status_code == 402
+
+    # Forged Stripe webhook rejected (400)
+    payload = json.dumps(
+        {
+            "id": "evt_adv_001",
+            "type": "checkout.session.completed",
+            "data": {"object": {"metadata": {"user_id": user_id, "plan_tier": "household"}}},
+        }
+    ).encode("utf-8")
+    forged = await client.post(
+        "/api/v1/billing/webhook",
+        content=payload,
+        headers={"Stripe-Signature": "t=9999999999,v1=forged"},
+    )
+    assert forged.status_code == 400
+
+    # Valid signed webhook accepted once and idempotent on replay
+    sig = _sign_stripe(payload, get_settings().STRIPE_WEBHOOK_SECRET)
+    ok1 = await client.post("/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig})
+    assert ok1.status_code == 200 and ok1.json()["duplicate"] is False
+    ok2 = await client.post("/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig})
+    assert ok2.status_code == 200 and ok2.json()["duplicate"] is True
+
+    # Self-deletion removes user AND uploaded receipt artifact
+    deleted = await client.delete("/api/v1/auth/me", headers=headers)
+    assert deleted.status_code == 204
+    assert not receipt_path.exists()
+    me_after = await client.get("/api/v1/auth/me", headers=headers)
+    assert me_after.status_code == 401

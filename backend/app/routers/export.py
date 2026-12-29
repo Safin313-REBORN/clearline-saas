@@ -4,17 +4,17 @@ import json
 import os
 import zipfile
 from datetime import UTC, datetime
-from pathlib import Path
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user, get_user_household_ids, scope_filter
 from app.models import Document, Subscription, User, Warranty
+from app.security import rate_limiter
+from app.storage import get_receipt
 
 router = APIRouter(prefix="/api/v1/export", tags=["Export"])
 
@@ -24,6 +24,7 @@ async def export_archive(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    rate_limiter.check(f"export:user:{current_user.id}", 5, 60)
     household_ids = await get_user_household_ids(db, current_user.id)
 
     subs = list(
@@ -111,9 +112,19 @@ async def export_archive(
         ],
     }
 
-    zip_buf = io.BytesIO()
-    upload_dir = Path(get_settings().UPLOAD_DIR).resolve()
+    receipt_entries: list[tuple[str, bytes]] = []
+    for w in wars:
+        if w.receipt_storage_key:
+            loaded = await get_receipt(
+                db=db,
+                warranty_id=w.id,
+                storage_key=w.receipt_storage_key,
+                fallback_mime=w.receipt_mime_type,
+            )
+            if loaded is not None:
+                receipt_entries.append((os.path.basename(w.receipt_storage_key), loaded[0]))
 
+    zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("vault.json", json.dumps(bundle, indent=2))
 
@@ -138,11 +149,8 @@ async def export_archive(
             writer.writerow([d.doc_title, d.doc_type, d.issuer, d.identifier_masked, d.expiry_date.isoformat()])
         zf.writestr("documents.csv", doc_csv.getvalue())
 
-        for w in wars:
-            if w.receipt_storage_key:
-                fpath = upload_dir / os.path.basename(w.receipt_storage_key)
-                if fpath.exists():
-                    zf.write(fpath, arcname=f"receipts/{os.path.basename(w.receipt_storage_key)}")
+        for safe_name, payload in receipt_entries:
+            zf.writestr(f"receipts/{safe_name}", payload)
 
     zip_buf.seek(0)
     filename = f"clearline-archive-{datetime.now(UTC).strftime('%Y%m%d')}.zip"

@@ -1,13 +1,13 @@
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
-from app.deps import get_current_user, get_user_household_ids, scope_filter
-from app.models import Document, Subscription, User, Warranty
+from app.deps import get_current_user
+from app.models import Document, HouseholdMember, Subscription, User, Warranty
 from app.schemas import CashflowPoint, DashboardSummaryResponse, TimelineItem
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard"])
@@ -25,22 +25,65 @@ async def dashboard_summary(
 ):
     settings = get_settings()
     today = date.today()
-    household_ids = await get_user_household_ids(db, current_user.id)
+    household_subq = select(HouseholdMember.household_id).where(
+        HouseholdMember.user_id == current_user.id
+    )
 
     subs_res = await db.execute(
-        select(Subscription).where(scope_filter(Subscription, current_user.id, household_ids))
+        select(
+            Subscription.id,
+            Subscription.vendor_name,
+            Subscription.category,
+            Subscription.amount_cents,
+            Subscription.currency,
+            Subscription.billing_cycle,
+            Subscription.next_billing_date,
+            Subscription.trial_end_date,
+            Subscription.status,
+        ).where(
+            or_(
+                Subscription.owner_id == current_user.id,
+                Subscription.household_id.in_(household_subq),
+            )
+        )
     )
-    subs = list(subs_res.scalars().all())
+    subs = list(subs_res.all())
 
     wars_res = await db.execute(
-        select(Warranty).where(scope_filter(Warranty, current_user.id, household_ids))
+        select(
+            Warranty.id,
+            Warranty.item_name,
+            Warranty.brand,
+            Warranty.merchant,
+            Warranty.serial_number,
+            Warranty.warranty_expiry_date,
+            Warranty.purchase_price_cents,
+            Warranty.currency,
+        ).where(
+            or_(
+                Warranty.owner_id == current_user.id,
+                Warranty.household_id.in_(household_subq),
+            )
+        )
     )
-    wars = list(wars_res.scalars().all())
+    wars = list(wars_res.all())
 
     docs_res = await db.execute(
-        select(Document).where(scope_filter(Document, current_user.id, household_ids))
+        select(
+            Document.id,
+            Document.doc_title,
+            Document.doc_type,
+            Document.issuer,
+            Document.identifier_masked,
+            Document.expiry_date,
+        ).where(
+            or_(
+                Document.owner_id == current_user.id,
+                Document.household_id.in_(household_subq),
+            )
+        )
     )
-    docs = list(docs_res.scalars().all())
+    docs = list(docs_res.all())
 
     # Annualized & monthly spend calculation
     annualized_cents = 0

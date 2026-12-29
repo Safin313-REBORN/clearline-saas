@@ -6,12 +6,12 @@ type BadgeVariant = UrgencyTier | "neutral" | "brand";
 
 const BADGE_STYLES: Record<BadgeVariant, { wrapper: string; dot: string }> = {
   safe: {
-    wrapper: "text-status-safeText bg-status-safeBg border-status-safeBorder",
-    dot: "bg-status-safeText",
+    wrapper: "text-[#166534] bg-[#F0FDF4] border-[#BBF7D0]",
+    dot: "bg-[#166534]",
   },
   upcoming: {
-    wrapper: "text-status-upcomingText bg-status-upcomingBg border-status-upcomingBorder",
-    dot: "bg-status-upcomingText",
+    wrapper: "text-[#92400E] bg-[#FFFBEB] border-[#FDE68A]",
+    dot: "bg-[#92400E]",
   },
   urgent: {
     wrapper: "text-status-urgentText bg-status-urgentBg border-status-urgentBorder",

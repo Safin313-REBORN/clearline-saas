@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import AlertLog, Document, Subscription, User, Warranty
-from app.schemas import AlertLogResponse
+from app.schemas import AlertLogResponse, RunAlertsResponse
 from app.security import constant_time_equals
 
 logger = logging.getLogger("clearline.alerts")
@@ -56,7 +56,7 @@ async def _dispatch_email(to_email: str, subject: str, body: str) -> str:
         return "failed_network"
 
 
-@router.post("/api/v1/internal/run-alerts")
+@router.post("/api/v1/internal/run-alerts", response_model=RunAlertsResponse)
 async def run_alerts_cron(
     x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
     db: AsyncSession = Depends(get_db),
@@ -75,7 +75,7 @@ async def run_alerts_cron(
     dispatched = 0
     skipped = 0
 
-    candidates: list[tuple[str, str, date, object, str]] = []
+    candidates: list[tuple[str, str, date, Subscription | Warranty | Document, str]] = []
 
     subs = (await db.execute(select(Subscription).where(Subscription.status == "active"))).scalars().all()
     for s in subs:
@@ -130,4 +130,6 @@ async def run_alerts_cron(
             await db.rollback()
             skipped += 1
 
-    return {"date": today.isoformat(), "dispatched": dispatched, "skipped_idempotent": skipped}
+    return RunAlertsResponse(
+        date=today.isoformat(), dispatched=dispatched, skipped_idempotent=skipped
+    )

@@ -10,6 +10,18 @@ DocumentType = Literal["passport", "insurance", "license", "lease", "domain", "o
 PlanTier = Literal["free", "personal", "household"]
 
 
+# --- Health ---
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+
+
+class ReadyResponse(BaseModel):
+    status: str
+    database: str
+    service: str
+
+
 # --- Auth ---
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -45,6 +57,10 @@ class AuthTokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserResponse
+
+
+class LogoutResponse(BaseModel):
+    status: str
 
 
 # --- Pagination Wrapper ---
@@ -305,3 +321,43 @@ class BillingSessionResponse(BaseModel):
     mode: Literal["stripe", "sandbox"]
     url: str
     message: str
+
+
+class BillingStatusResponse(BaseModel):
+    plan_tier: str
+    stripe_configured: bool
+    stripe_test_mode: bool
+    free_plan_limit: int
+
+
+class WebhookResponse(BaseModel):
+    received: bool
+    duplicate: bool
+
+
+class RunAlertsResponse(BaseModel):
+    date: str
+    dispatched: int
+    skipped_idempotent: int
+
+
+# --- Typed Paginated Lists ---
+class PaginatedSubscriptionsResponse(BaseModel):
+    items: list[SubscriptionResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class PaginatedWarrantiesResponse(BaseModel):
+    items: list[WarrantyResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class PaginatedDocumentsResponse(BaseModel):
+    items: list[DocumentResponse]
+    total: int
+    limit: int
+    offset: int

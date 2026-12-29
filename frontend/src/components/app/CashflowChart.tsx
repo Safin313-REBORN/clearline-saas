@@ -106,6 +106,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
             fill="#94A3B8"
             radius={[0, 0, 0, 0]}
             maxBarSize={28}
+            isAnimationActive={false}
           />
           <Bar
             dataKey="annual"
@@ -113,6 +114,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
             fill="#0F4C5C"
             radius={[3, 3, 0, 0]}
             maxBarSize={28}
+            isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>

@@ -35,6 +35,15 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
 
+    STORAGE_BACKEND: Literal["auto", "s3", "db", "local"] = "auto"
+    S3_BUCKET: str = ""
+    S3_ENDPOINT_URL: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_REGION: str = "auto"
+
+    REDIS_URL: str = ""
+
     RATE_LIMIT_AUTH_MAX: int = 25
     RATE_LIMIT_AUTH_WINDOW_SECONDS: int = 60
     RATE_LIMIT_UPLOAD_MAX: int = 20
@@ -71,6 +80,29 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.ENV.lower() == "production"
+
+    @property
+    def s3_configured(self) -> bool:
+        return bool(
+            self.S3_BUCKET
+            and self.S3_ENDPOINT_URL
+            and self.S3_ACCESS_KEY_ID
+            and self.S3_SECRET_ACCESS_KEY
+        )
+
+    @property
+    def effective_storage_backend(self) -> Literal["s3", "db", "local"]:
+        if self.STORAGE_BACKEND == "local":
+            if self.is_production:
+                raise RuntimeError("Local ephemeral receipt storage is forbidden in production.")
+            return "local"
+        if self.STORAGE_BACKEND == "s3":
+            return "s3"
+        if self.STORAGE_BACKEND == "db":
+            return "db"
+        if self.s3_configured:
+            return "s3"
+        return "db"
 
 
 @lru_cache

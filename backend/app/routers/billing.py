@@ -13,7 +13,12 @@ from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import StripeEvent, User
-from app.schemas import BillingSessionResponse, CheckoutSessionRequest
+from app.schemas import (
+    BillingSessionResponse,
+    BillingStatusResponse,
+    CheckoutSessionRequest,
+    WebhookResponse,
+)
 
 router = APIRouter(prefix="/api/v1/billing", tags=["Billing"])
 
@@ -42,15 +47,15 @@ def _verify_stripe_signature(payload: bytes, sig_header: str, secret: str, toler
     return any(hmac.compare_digest(expected, sig) for sig in signatures)
 
 
-@router.get("/status")
+@router.get("/status", response_model=BillingStatusResponse)
 async def billing_status(current_user: User = Depends(get_current_user)):
     settings = get_settings()
-    return {
-        "plan_tier": current_user.plan_tier,
-        "stripe_configured": bool(settings.STRIPE_SECRET_KEY),
-        "stripe_test_mode": settings.STRIPE_TEST_MODE,
-        "free_plan_limit": settings.FREE_PLAN_ITEM_LIMIT,
-    }
+    return BillingStatusResponse(
+        plan_tier=current_user.plan_tier,
+        stripe_configured=bool(settings.STRIPE_SECRET_KEY),
+        stripe_test_mode=settings.STRIPE_TEST_MODE,
+        free_plan_limit=settings.FREE_PLAN_ITEM_LIMIT,
+    )
 
 
 @router.post("/checkout-session", response_model=BillingSessionResponse)
@@ -79,16 +84,19 @@ async def create_checkout_session(
         )
 
     stripe.api_key = settings.STRIPE_SECRET_KEY
-    session = stripe.checkout.Session.create(
-        mode="subscription",
-        line_items=[{"price": price_id, "quantity": 1}],
-        customer=current_user.stripe_customer_id or None,
-        customer_email=None if current_user.stripe_customer_id else current_user.email,
-        client_reference_id=str(current_user.id),
-        metadata={"user_id": str(current_user.id), "plan_tier": payload.plan},
-        success_url=f"{settings.FRONTEND_URL.rstrip('/')}/app/billing?checkout=success",
-        cancel_url=f"{settings.FRONTEND_URL.rstrip('/')}/app/billing?checkout=canceled",
-    )
+    session_kwargs: dict[str, object] = {
+        "mode": "subscription",
+        "line_items": [{"price": price_id, "quantity": 1}],
+        "client_reference_id": str(current_user.id),
+        "metadata": {"user_id": str(current_user.id), "plan_tier": payload.plan},
+        "success_url": f"{settings.FRONTEND_URL.rstrip('/')}/app/billing?checkout=success",
+        "cancel_url": f"{settings.FRONTEND_URL.rstrip('/')}/app/billing?checkout=canceled",
+    }
+    if current_user.stripe_customer_id:
+        session_kwargs["customer"] = current_user.stripe_customer_id
+    else:
+        session_kwargs["customer_email"] = current_user.email
+    session = stripe.checkout.Session.create(**session_kwargs)  # type: ignore[arg-type]
     return BillingSessionResponse(
         mode="stripe",
         url=session.url or f"{settings.FRONTEND_URL.rstrip('/')}/app/billing",
@@ -123,7 +131,7 @@ async def create_portal_session(
     )
 
 
-@router.post("/webhook")
+@router.post("/webhook", response_model=WebhookResponse)
 async def stripe_webhook(
     request: Request,
     stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
@@ -160,7 +168,7 @@ async def stripe_webhook(
     # Idempotency check
     existing_evt = await db.execute(select(StripeEvent).where(StripeEvent.event_id == event_id))
     if existing_evt.scalar_one_or_none() is not None:
-        return {"received": True, "duplicate": True}
+        return WebhookResponse(received=True, duplicate=True)
 
     obj = (event.get("data") or {}).get("object") or {}
 
@@ -193,4 +201,4 @@ async def stripe_webhook(
 
     db.add(StripeEvent(event_id=event_id, event_type=event_type))
     await db.commit()
-    return {"received": True, "duplicate": False}
+    return WebhookResponse(received=True, duplicate=False)

@@ -1,9 +1,7 @@
-import os
 import uuid
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,20 +17,19 @@ from app.deps import (
 )
 from app.models import User, Warranty
 from app.pdf_generator import build_claim_pdf_bytes
-from app.schemas import WarrantyCreate, WarrantyResponse, WarrantyUpdate
+from app.schemas import (
+    PaginatedWarrantiesResponse,
+    WarrantyCreate,
+    WarrantyResponse,
+    WarrantyUpdate,
+)
 from app.security import generate_storage_key, rate_limiter, validate_receipt_bytes
+from app.storage import delete_receipt, get_receipt, put_receipt
 
 router = APIRouter(prefix="/api/v1/warranties", tags=["Warranties"])
 
 
-def _upload_dir() -> Path:
-    settings = get_settings()
-    base = Path(settings.UPLOAD_DIR).resolve()
-    base.mkdir(parents=True, exist_ok=True)
-    return base
-
-
-@router.get("")
+@router.get("", response_model=PaginatedWarrantiesResponse)
 async def list_warranties(
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=50, ge=1, le=200),
@@ -63,7 +60,9 @@ async def list_warranties(
         .offset(offset)
     )
     items = [WarrantyResponse.model_validate(r) for r in result.scalars().all()]
-    return {"items": items, "total": int(total or 0), "limit": limit, "offset": offset}
+    return PaginatedWarrantiesResponse(
+        items=items, total=int(total or 0), limit=limit, offset=offset
+    )
 
 
 @router.post("", response_model=WarrantyResponse, status_code=status.HTTP_201_CREATED)
@@ -152,10 +151,7 @@ async def delete_warranty(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
     await assert_record_access(db, record, current_user)
 
-    if record.receipt_storage_key:
-        target = _upload_dir() / os.path.basename(record.receipt_storage_key)
-        if target.exists():
-            target.unlink(missing_ok=True)
+    await delete_receipt(db, record.id, record.receipt_storage_key)
 
     await db.delete(record)
     await db.commit()
@@ -192,14 +188,15 @@ async def upload_receipt(
     canonical_mime, ext = validate_receipt_bytes(raw, settings.MAX_UPLOAD_BYTES)
 
     storage_key = generate_storage_key(ext)
-    dest = _upload_dir() / storage_key
-    dest.write_bytes(raw)
-
-    # Clean up previous receipt file if present
-    if record.receipt_storage_key:
-        prev = _upload_dir() / os.path.basename(record.receipt_storage_key)
-        if prev.exists():
-            prev.unlink(missing_ok=True)
+    previous_key = record.receipt_storage_key
+    await put_receipt(
+        db=db,
+        warranty_id=record.id,
+        storage_key=storage_key,
+        content_type=canonical_mime,
+        data=raw,
+        previous_storage_key=previous_key,
+    )
 
     record.receipt_storage_key = storage_key
     record.receipt_mime_type = canonical_mime
@@ -222,13 +219,21 @@ async def download_receipt(
     if not record.receipt_storage_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No receipt attached.")
 
-    target = _upload_dir() / os.path.basename(record.receipt_storage_key)
-    if not target.exists():
+    loaded = await get_receipt(
+        db=db,
+        warranty_id=record.id,
+        storage_key=record.receipt_storage_key,
+        fallback_mime=record.receipt_mime_type,
+    )
+    if loaded is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt file not found.")
-    return FileResponse(
-        path=target,
-        media_type=record.receipt_mime_type or "application/octet-stream",
-        filename=record.receipt_storage_key,
+    payload, media_type = loaded
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{record.receipt_storage_key}"'
+        },
     )
 
 
@@ -238,6 +243,7 @@ async def get_claim_pdf(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    rate_limiter.check(f"claim_pdf:user:{current_user.id}", 15, 60)
     result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
     record = result.scalar_one_or_none()
     if record is None:

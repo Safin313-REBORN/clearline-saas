@@ -1,0 +1,25 @@
+name: Daily Renewal Alerts
+
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+jobs:
+  dispatch-alerts:
+    name: Trigger Clearline Alert Cron
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call internal run-alerts endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BACKEND_URL: https://clearline-api.onrender.com
+        run: |
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "ERROR: CRON_SECRET repository secret is not configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "${BACKEND_URL}/api/v1/internal/run-alerts" \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json"

@@ -13,10 +13,10 @@ import { ApiError } from "@/lib/api";
 import { loginSchema, registerSchema } from "@/lib/schemas";
 import { cn } from "@/lib/cn";
 
-export function AuthScreen() {
+export function AuthScreen({ defaultMode = "login" }: { defaultMode?: "login" | "register" }) {
   const router = useRouter();
   const { user, isLoading, login, register } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(defaultMode);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

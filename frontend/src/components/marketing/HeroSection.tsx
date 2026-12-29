@@ -257,7 +257,7 @@ function HeroLedgerWidget() {
               onClick={() => toggleRow(row.id)}
               className={cn(
                 "w-full text-left px-3 sm:px-4 py-3 grid grid-cols-[18px_1fr_auto_auto] gap-2.5 sm:gap-3 items-center transition-colors",
-                checked ? "bg-surface hover:bg-canvas" : "bg-surface opacity-70 hover:opacity-100"
+                checked ? "bg-surface hover:bg-canvas" : "bg-canvas/50 hover:bg-canvas"
               )}
             >
               <span
@@ -272,15 +272,25 @@ function HeroLedgerWidget() {
                 {checked && <Check className="w-3 h-3" strokeWidth={2.5} />}
               </span>
               <span className="min-w-0">
-                <span className="block text-[12.5px] sm:text-[13px] font-medium text-ink-primary truncate">
+                <span
+                  className={cn(
+                    "block text-[12.5px] sm:text-[13px] font-medium truncate",
+                    checked ? "text-ink-primary" : "text-[#475569]"
+                  )}
+                >
                   {row.name}
                 </span>
-                <span className="block text-[11px] sm:text-[11.5px] text-ink-muted tabular-mono truncate">
+                <span className="block text-[11px] sm:text-[11.5px] text-[#475569] tabular-mono truncate">
                   {row.detail}
                 </span>
               </span>
               <StatusBadge variant={urgency} label={row.dueLabel} />
-              <span className="tabular-mono text-[12px] sm:text-[12.5px] font-medium text-ink-primary text-right w-[56px] sm:w-[72px]">
+              <span
+                className={cn(
+                  "tabular-mono text-[12px] sm:text-[12.5px] font-medium text-right w-[56px] sm:w-[72px]",
+                  checked ? "text-ink-primary" : "text-[#475569]"
+                )}
+              >
                 {row.amount > 0 ? formatCurrency(row.amount, 0) : "—"}
               </span>
             </button>

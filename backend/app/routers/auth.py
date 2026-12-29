@@ -1,6 +1,5 @@
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
@@ -10,7 +9,13 @@ from app.config import get_settings
 from app.database import get_db
 from app.deps import get_client_ip, get_current_user
 from app.models import Household, HouseholdMember, RefreshToken, User, Warranty
-from app.schemas import AuthTokenResponse, LoginRequest, RegisterRequest, UserResponse
+from app.schemas import (
+    AuthTokenResponse,
+    LoginRequest,
+    LogoutResponse,
+    RegisterRequest,
+    UserResponse,
+)
 from app.security import (
     create_access_token,
     generate_refresh_token,
@@ -19,8 +24,43 @@ from app.security import (
     rate_limiter,
     verify_password,
 )
+from app.storage import delete_receipt
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
+
+
+def _assert_trusted_origin(request: Request) -> None:
+    """Defense-in-depth CSRF Origin/Referer check for cookie-authenticated endpoints."""
+    settings = get_settings()
+    if not settings.is_production:
+        return
+
+    allowed = {origin.lower().rstrip("/") for origin in settings.cors_origin_list}
+    origin = request.headers.get("origin")
+    candidate: str | None = None
+    if origin:
+        parsed = urlsplit(origin.strip())
+        if parsed.scheme and parsed.netloc:
+            candidate = f"{parsed.scheme}://{parsed.netloc}".lower()
+        else:
+            candidate = "__invalid__"
+    else:
+        referer = request.headers.get("referer")
+        if referer:
+            parsed = urlsplit(referer.strip())
+            if parsed.scheme and parsed.netloc:
+                candidate = f"{parsed.scheme}://{parsed.netloc}".lower()
+            else:
+                candidate = "__invalid__"
+
+    if candidate is not None and candidate not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "CSRF_ORIGIN_MISMATCH",
+                "message": "Cross-site origin is not permitted for session mutation.",
+            },
+        )
 
 
 def _set_refresh_cookie(response: Response, raw_token: str) -> None:
@@ -166,6 +206,7 @@ async def refresh_session(
     db: AsyncSession = Depends(get_db),
     clearline_refresh: str | None = Cookie(default=None),
 ):
+    _assert_trusted_origin(request)
     settings = get_settings()
     rate_limiter.check(
         f"auth:refresh:ip:{get_client_ip(request)}",
@@ -235,13 +276,14 @@ async def refresh_session(
     return await _issue_session_tokens(db, user, request, response)
 
 
-@router.post("/logout")
+@router.post("/logout", response_model=LogoutResponse)
 async def logout(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
     clearline_refresh: str | None = Cookie(default=None),
 ):
+    _assert_trusted_origin(request)
     settings = get_settings()
     raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
     if raw_cookie:
@@ -253,7 +295,7 @@ async def logout(
         )
         await db.commit()
     _clear_refresh_cookie(response)
-    return {"status": "logged_out"}
+    return LogoutResponse(status="logged_out")
 
 
 @router.get("/me", response_model=UserResponse)
@@ -267,19 +309,15 @@ async def delete_me(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # Clean up uploaded receipt files owned by this user before cascading deletion.
-    upload_dir = Path(get_settings().UPLOAD_DIR).resolve()
+    # Clean up stored receipt objects owned by this user before cascading deletion.
     war_res = await db.execute(
-        select(Warranty.receipt_storage_key).where(
+        select(Warranty.id, Warranty.receipt_storage_key).where(
             Warranty.owner_id == current_user.id,
             Warranty.receipt_storage_key.is_not(None),
         )
     )
-    for key in war_res.scalars().all():
-        if key:
-            target = upload_dir / os.path.basename(key)
-            if target.exists():
-                target.unlink(missing_ok=True)
+    for war_id, key in war_res.all():
+        await delete_receipt(db, war_id, key)
 
     await db.delete(current_user)
     await db.commit()

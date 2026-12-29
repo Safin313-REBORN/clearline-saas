@@ -13,12 +13,17 @@ from app.deps import (
     scope_filter,
 )
 from app.models import Subscription, User
-from app.schemas import SubscriptionCreate, SubscriptionResponse, SubscriptionUpdate
+from app.schemas import (
+    PaginatedSubscriptionsResponse,
+    SubscriptionCreate,
+    SubscriptionResponse,
+    SubscriptionUpdate,
+)
 
 router = APIRouter(prefix="/api/v1/subscriptions", tags=["Subscriptions"])
 
 
-@router.get("")
+@router.get("", response_model=PaginatedSubscriptionsResponse)
 async def list_subscriptions(
     search: str | None = Query(default=None, max_length=120),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -50,7 +55,9 @@ async def list_subscriptions(
         .offset(offset)
     )
     items = [SubscriptionResponse.model_validate(r) for r in result.scalars().all()]
-    return {"items": items, "total": int(total or 0), "limit": limit, "offset": offset}
+    return PaginatedSubscriptionsResponse(
+        items=items, total=int(total or 0), limit=limit, offset=offset
+    )
 
 
 @router.post("", response_model=SubscriptionResponse, status_code=status.HTTP_201_CREATED)

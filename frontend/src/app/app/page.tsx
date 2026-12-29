@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CreditCard, ShieldCheck, FileText, Plus, ArrowUpRight, Download } from "lucide-react";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/StatePrimitives";
 import { CashflowChart } from "@/components/app/CashflowChart";
 import { useAppUI } from "@/lib/app-ui";
@@ -133,7 +134,8 @@ export default function AppOverviewPage() {
             {formatCurrency(s.monthly_recurring_cents / 100)}
           </p>
           <p className="tabular-mono text-[11.5px] text-ink-muted mt-2.5">
-            {s.counts.subscriptions} subscriptions tracked
+            {s.counts.subscriptions}{" "}
+            {s.counts.subscriptions === 1 ? "subscription" : "subscriptions"} tracked
           </p>
         </Card>
 
@@ -153,7 +155,7 @@ export default function AppOverviewPage() {
             {formatCurrency(s.active_warranty_value_cents / 100, 0)}
           </p>
           <p className="tabular-mono text-[11.5px] text-ink-muted mt-2.5">
-            {s.counts.warranties} assets archived
+            {s.counts.warranties} {s.counts.warranties === 1 ? "asset" : "assets"} archived
           </p>
         </Card>
 
@@ -293,6 +295,14 @@ export default function AppOverviewPage() {
                         <Download className="w-3.5 h-3.5 text-brand" />
                         Claim PDF
                       </Button>
+                    )}
+                    {item.entity_type === "document" && (
+                      <Link
+                        href="/app/documents"
+                        className={buttonClasses({ variant: "secondary", size: "sm" })}
+                      >
+                        Review
+                      </Link>
                     )}
                   </div>
                 </div>

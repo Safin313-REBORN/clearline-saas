@@ -10,7 +10,7 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import Household, HouseholdMember, User
 from app.schemas import HouseholdInviteRequest, HouseholdMemberResponse, HouseholdResponse
-from app.security import hash_token
+from app.security import hash_token, rate_limiter
 
 router = APIRouter(prefix="/api/v1/household", tags=["Household"])
 
@@ -61,6 +61,7 @@ async def invite_member(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    rate_limiter.check(f"household_invite:user:{current_user.id}", 10, 3600)
     household = await _get_or_create_household(db, current_user)
     email = payload.email.strip().lower()
 

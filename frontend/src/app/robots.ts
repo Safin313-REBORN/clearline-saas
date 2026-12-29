@@ -1,12 +1,14 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://clearline-saas.vercel.app").replace(/\/$/, "");
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://clearline-saas-blush.vercel.app"
+  ).replace(/\/$/, "");
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/login", "/sign-in"],
+        allow: ["/", "/privacy", "/terms", "/security", "/login", "/register", "/sign-in"],
         disallow: ["/app", "/app/"],
       },
     ],

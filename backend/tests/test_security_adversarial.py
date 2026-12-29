@@ -1,10 +1,10 @@
+import base64
 import hashlib
 import hmac
 import json
 import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 
 import jwt
 from httpx import AsyncClient
@@ -12,11 +12,13 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.database import get_session_factory
-from app.models import User
+from app.models import ReceiptBlob, User
 from app.security import rate_limiter
 from tests.conftest import register_and_auth
 
-VALID_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
+VALID_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 def _sign_stripe(payload: bytes, secret: str) -> str:
@@ -271,8 +273,11 @@ async def test_plan_cap_webhook_forgery_and_account_self_deletion(client: AsyncC
     )
     assert up.status_code == 200
     receipt_key = up.json()["receipt_storage_key"]
-    receipt_path = Path(get_settings().UPLOAD_DIR).resolve() / receipt_key
-    assert receipt_path.exists()
+    async with get_session_factory()() as db:
+        blob_before = (
+            await db.execute(select(ReceiptBlob).where(ReceiptBlob.storage_key == receipt_key))
+        ).scalar_one_or_none()
+        assert blob_before is not None
 
     for i in range(4):
         s = await client.post(
@@ -322,9 +327,91 @@ async def test_plan_cap_webhook_forgery_and_account_self_deletion(client: AsyncC
     ok2 = await client.post("/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig})
     assert ok2.status_code == 200 and ok2.json()["duplicate"] is True
 
-    # Self-deletion removes user AND uploaded receipt artifact
+    # Self-deletion removes user AND durable receipt_blobs row
     deleted = await client.delete("/api/v1/auth/me", headers=headers)
     assert deleted.status_code == 204
-    assert not receipt_path.exists()
+    async with get_session_factory()() as db:
+        blob_after = (
+            await db.execute(select(ReceiptBlob).where(ReceiptBlob.storage_key == receipt_key))
+        ).scalar_one_or_none()
+        assert blob_after is None
     me_after = await client.get("/api/v1/auth/me", headers=headers)
     assert me_after.status_code == 401
+
+
+async def test_csrf_origin_check_and_endpoint_rate_limits(client: AsyncClient, monkeypatch):
+    settings = get_settings()
+    data, token = await register_and_auth(client, email="csrf@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    refresh_cookie = client.cookies.get("clearline_refresh")
+    assert refresh_cookie
+
+    # Production Origin mismatch MUST return 403 on /refresh and /logout
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "CORS_ORIGINS", "https://clearline.example")
+    bad_refresh = await client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "https://evil-attacker.example"},
+    )
+    assert bad_refresh.status_code == 403
+    assert bad_refresh.json()["detail"]["code"] == "CSRF_ORIGIN_MISMATCH"
+
+    bad_logout = await client.post(
+        "/api/v1/auth/logout",
+        headers={"Referer": "https://evil-attacker.example/exploit"},
+    )
+    assert bad_logout.status_code == 403
+    assert bad_logout.json()["detail"]["code"] == "CSRF_ORIGIN_MISMATCH"
+
+    # Trusted origin succeeds on /refresh
+    ok_refresh = await client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "https://clearline.example"},
+    )
+    assert ok_refresh.status_code == 200
+    monkeypatch.setattr(settings, "ENV", "test")
+
+    # Rate limit checks: claim-pdf (15/min), export/archive (5/min), household/invites (10/hr)
+    today = date.today()
+    w = await client.post(
+        "/api/v1/warranties",
+        headers=headers,
+        json={
+            "item_name": "Monitor",
+            "serial_number": "MON-RL-1",
+            "purchase_date": today.isoformat(),
+            "purchase_price_cents": 50000,
+            "warranty_expiry_date": (today + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert w.status_code == 201
+    war_id = w.json()["id"]
+
+    rate_limiter.reset()
+    for _ in range(15):
+        r = await client.get(f"/api/v1/warranties/{war_id}/claim-pdf", headers=headers)
+        assert r.status_code == 200
+    r_limited = await client.get(f"/api/v1/warranties/{war_id}/claim-pdf", headers=headers)
+    assert r_limited.status_code == 429
+
+    rate_limiter.reset()
+    for _ in range(5):
+        r = await client.get("/api/v1/export/archive", headers=headers)
+        assert r.status_code == 200
+    r_exp_limited = await client.get("/api/v1/export/archive", headers=headers)
+    assert r_exp_limited.status_code == 429
+
+    rate_limiter.reset()
+    for i in range(10):
+        r = await client.post(
+            "/api/v1/household/invites",
+            headers=headers,
+            json={"email": f"member{i}@example.com", "role": "member"},
+        )
+        assert r.status_code == 201
+    r_inv_limited = await client.post(
+        "/api/v1/household/invites",
+        headers=headers,
+        json={"email": "member10@example.com", "role": "member"},
+    )
+    assert r_inv_limited.status_code == 429

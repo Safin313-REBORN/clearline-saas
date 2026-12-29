@@ -167,7 +167,49 @@ export function ArchitectureShowcase() {
             </div>
 
             <div className="bg-surface border border-hairline rounded-panel shadow-hairline overflow-hidden min-w-0">
-              <div className="overflow-x-auto">
+              {/* Mobile stacked card layout */}
+              <div className="sm:hidden divide-y divide-hairline">
+                {subRows.map((row) => {
+                  const isCanceled = Boolean(canceledIds[row.id]);
+                  return (
+                    <div key={row.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-medium text-ink-primary truncate">
+                            {row.vendor}
+                          </p>
+                          <p className="tabular-mono text-[11px] text-ink-secondary mt-0.5">
+                            {row.cadence}
+                          </p>
+                        </div>
+                        <StatusBadge
+                          variant={isCanceled ? "neutral" : row.urgency}
+                          label={isCanceled ? "Queued" : row.nextDate}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="tabular-mono text-[13px] font-semibold text-ink-primary">
+                          {formatCurrency(row.annual)}/yr
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCanceledIds((prev) => ({
+                              ...prev,
+                              [row.id]: !prev[row.id],
+                            }))
+                          }
+                          className="text-[12.5px] font-medium text-brand hover:underline"
+                        >
+                          {isCanceled ? "Restore" : "Cancel"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {/* Desktop/tablet ledger table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[440px]">
                   <thead>
                     <tr className="bg-canvas border-b border-hairline text-[10.5px] uppercase tracking-[0.06em] font-medium text-ink-muted">
@@ -248,7 +290,30 @@ export function ArchitectureShowcase() {
             </div>
 
             <div className="bg-surface border border-hairline rounded-panel shadow-hairline overflow-hidden min-w-0">
-              <div className="overflow-x-auto">
+              {/* Mobile stacked card layout */}
+              <div className="sm:hidden divide-y divide-hairline">
+                {warrantyRows.map((row) => (
+                  <div key={row.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-medium text-ink-primary truncate">
+                          {row.item}
+                        </p>
+                        <p className="tabular-mono text-[11px] text-ink-secondary mt-0.5">
+                          S/N {row.serial}
+                        </p>
+                      </div>
+                      <StatusBadge variant={row.urgency} label={row.expiry} />
+                    </div>
+                    <div className="flex items-center justify-between text-[11.5px] tabular-mono text-ink-muted pt-1">
+                      <span>Bought {row.purchased}</span>
+                      <span>Return: {row.returnWindow}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {/* Desktop/tablet ledger table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[520px]">
                   <thead>
                     <tr className="bg-canvas border-b border-hairline text-[10.5px] uppercase tracking-[0.06em] font-medium text-ink-muted">
@@ -312,7 +377,30 @@ export function ArchitectureShowcase() {
             </div>
 
             <div className="bg-surface border border-hairline rounded-panel shadow-hairline overflow-hidden min-w-0">
-              <div className="overflow-x-auto">
+              {/* Mobile stacked card layout */}
+              <div className="sm:hidden divide-y divide-hairline">
+                {docRows.map((row) => (
+                  <div key={row.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-medium text-ink-primary truncate">
+                          {row.doc}
+                        </p>
+                        <p className="tabular-mono text-[11px] text-ink-secondary mt-0.5">
+                          {row.ref} · {row.leadTime}
+                        </p>
+                      </div>
+                      <StatusBadge variant={row.urgency} label={row.window} />
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11.5px] text-ink-muted">Shared Access</span>
+                      <StatusBadge variant="neutral" label={row.role} hideDot />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {/* Desktop/tablet ledger table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[480px]">
                   <thead>
                     <tr className="bg-canvas border-b border-hairline text-[10.5px] uppercase tracking-[0.06em] font-medium text-ink-muted">

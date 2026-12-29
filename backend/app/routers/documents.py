@@ -13,12 +13,17 @@ from app.deps import (
     scope_filter,
 )
 from app.models import Document, User
-from app.schemas import DocumentCreate, DocumentResponse, DocumentUpdate
+from app.schemas import (
+    DocumentCreate,
+    DocumentResponse,
+    DocumentUpdate,
+    PaginatedDocumentsResponse,
+)
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Documents"])
 
 
-@router.get("")
+@router.get("", response_model=PaginatedDocumentsResponse)
 async def list_documents(
     search: str | None = Query(default=None, max_length=120),
     doc_type: str | None = Query(default=None),
@@ -51,7 +56,9 @@ async def list_documents(
         .offset(offset)
     )
     items = [DocumentResponse.model_validate(r) for r in result.scalars().all()]
-    return {"items": items, "total": int(total or 0), "limit": limit, "offset": offset}
+    return PaginatedDocumentsResponse(
+        items=items, total=int(total or 0), limit=limit, offset=offset
+    )
 
 
 @router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)

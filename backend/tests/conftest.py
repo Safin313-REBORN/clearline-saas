@@ -82,7 +82,7 @@ async def reset_state():
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "TRUNCATE TABLE alert_logs, refresh_tokens, stripe_events, documents, warranties, subscriptions, household_members, households, users CASCADE"
+                "TRUNCATE TABLE receipt_blobs, alert_logs, refresh_tokens, stripe_events, documents, warranties, subscriptions, household_members, households, users CASCADE"
             )
         )
     yield

@@ -1,13 +1,19 @@
+import base64
 import io
 import zipfile
 from datetime import date, timedelta
 
 from httpx import AsyncClient
+from sqlalchemy import select
 
+from app.database import get_session_factory
+from app.models import ReceiptBlob
 from tests.conftest import register_and_auth
 
-# Minimal valid PNG magic-byte header payload
-VALID_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
+# Genuine 1x1 PNG (passes strict magic-byte + Pillow integrity validation)
+VALID_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 async def test_receipt_upload_magic_bytes_pdf_and_export(client: AsyncClient):
@@ -50,7 +56,16 @@ async def test_receipt_upload_magic_bytes_pdf_and_export(client: AsyncClient):
     )
     assert huge.status_code == 413
 
-    # Accept genuine PNG and randomize storage key
+    # Reject corrupted PNG magic-byte payload via Pillow integrity check
+    corrupt = await client.post(
+        f"/api/v1/warranties/{war_id}/receipt",
+        headers=headers,
+        files={"file": ("corrupt.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")},
+    )
+    assert corrupt.status_code == 400
+    assert corrupt.json()["detail"]["code"] == "INVALID_IMAGE"
+
+    # Accept genuine PNG, store durably in receipt_blobs, and randomize storage key
     ok = await client.post(
         f"/api/v1/warranties/{war_id}/receipt",
         headers=headers,
@@ -61,6 +76,20 @@ async def test_receipt_upload_magic_bytes_pdf_and_export(client: AsyncClient):
     assert storage_key.endswith(".png")
     assert "passwd" not in storage_key
     assert ok.json()["receipt_mime_type"] == "image/png"
+
+    # Confirm durable PostgreSQL receipt_blobs row exists and round-trips via GET
+    async with get_session_factory()() as db:
+        blob = (
+            await db.execute(select(ReceiptBlob).where(ReceiptBlob.storage_key == storage_key))
+        ).scalar_one_or_none()
+        assert blob is not None
+        assert blob.byte_size == len(VALID_PNG)
+        assert bytes(blob.data) == VALID_PNG
+
+    dl = await client.get(f"/api/v1/warranties/{war_id}/receipt", headers=headers)
+    assert dl.status_code == 200
+    assert dl.headers["content-type"] == "image/png"
+    assert dl.content == VALID_PNG
 
     # Download genuine ReportLab Claim PDF
     pdf = await client.get(f"/api/v1/warranties/{war_id}/claim-pdf", headers=headers)

@@ -1,13 +1,10 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
 from app.deps import get_client_ip, get_current_user
-from app.models import RefreshToken, User
+from app.models import User
 from app.schemas import (
     AuthTokenResponse,
     LoginRequest,
@@ -17,12 +14,17 @@ from app.schemas import (
 )
 from app.security import (
     check_auth_rate_limits,
-    hash_token,
     normalize_email,
     verify_password,
 )
 from app.services.account import create_user_account, delete_user_account, get_user_by_email
-from app.sessions import assert_trusted_origin, clear_refresh_cookie, issue_session_tokens
+from app.sessions import (
+    assert_trusted_origin,
+    clear_refresh_cookie,
+    issue_session_tokens,
+    revoke_refresh_token,
+    rotate_refresh_session,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
 
@@ -42,7 +44,10 @@ async def register(
     if await get_user_by_email(db, normalized_email) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "EMAIL_EXISTS", "message": "An account with this email already exists."},
+            detail={
+                "code": "EMAIL_EXISTS",
+                "message": "An account with this email already exists.",
+            },
         )
 
     user = await create_user_account(
@@ -88,63 +93,7 @@ async def refresh_session(
     check_auth_rate_limits("refresh", get_client_ip(request), multiplier=2)
 
     raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
-    if not raw_cookie:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "MISSING_REFRESH_TOKEN", "message": "No refresh session cookie found."},
-        )
-
-    token_hash = hash_token(raw_cookie)
-    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
-    stored = result.scalar_one_or_none()
-    if stored is None:
-        clear_refresh_cookie(response)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "INVALID_REFRESH_TOKEN", "message": "Refresh session is invalid."},
-        )
-
-    now = datetime.now(UTC)
-    if stored.revoked_at is not None:
-        await db.execute(
-            update(RefreshToken)
-            .where(RefreshToken.user_id == stored.user_id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=now)
-        )
-        await db.commit()
-        clear_refresh_cookie(response)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "code": "REFRESH_TOKEN_REUSE_DETECTED",
-                "message": "Session revoked for security. Please sign in again.",
-            },
-        )
-
-    expires_at = stored.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=UTC)
-    if expires_at <= now:
-        stored.revoked_at = now
-        await db.commit()
-        clear_refresh_cookie(response)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "REFRESH_TOKEN_EXPIRED", "message": "Refresh session has expired."},
-        )
-
-    stored.revoked_at = now
-    user_result = await db.execute(select(User).where(User.id == stored.user_id))
-    user = user_result.scalar_one_or_none()
-    if user is None:
-        await db.commit()
-        clear_refresh_cookie(response)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "USER_NOT_FOUND", "message": "User no longer exists."},
-        )
-
-    return await issue_session_tokens(db, user, request, response)
+    return await rotate_refresh_session(db, request, response, raw_cookie)
 
 
 @router.post("/logout", response_model=LogoutResponse)
@@ -157,14 +106,7 @@ async def logout(
     assert_trusted_origin(request)
     settings = get_settings()
     raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
-    if raw_cookie:
-        token_hash = hash_token(raw_cookie)
-        await db.execute(
-            update(RefreshToken)
-            .where(RefreshToken.token_hash == token_hash, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=datetime.now(UTC))
-        )
-        await db.commit()
+    await revoke_refresh_token(db, raw_cookie)
     clear_refresh_cookie(response)
     return LogoutResponse(status="logged_out")
 

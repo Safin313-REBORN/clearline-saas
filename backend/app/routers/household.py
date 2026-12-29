@@ -49,18 +49,26 @@ async def _get_owned_household(
         res = await db.execute(select(Household).where(Household.id == target_household_id))
         target = res.scalar_one_or_none()
         if target is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Household not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Household not found."
+            )
         if target.owner_id != user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail={"code": "OWNER_REQUIRED", "message": "Only the vault owner can manage members."},
+                detail={
+                    "code": "OWNER_REQUIRED",
+                    "message": "Only the vault owner can manage members.",
+                },
             )
         return target
     household = await _get_or_create_owned_household(db, user)
     if household.owner_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "OWNER_REQUIRED", "message": "Only the vault owner can manage members."},
+            detail={
+                "code": "OWNER_REQUIRED",
+                "message": "Only the vault owner can manage members.",
+            },
         )
     return household
 
@@ -119,7 +127,10 @@ async def invite_member(
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "ALREADY_INVITED", "message": "This email is already in your household."},
+            detail={
+                "code": "ALREADY_INVITED",
+                "message": "This email is already in your household.",
+            },
         )
 
     raw_token = secrets.token_urlsafe(32)
@@ -152,7 +163,10 @@ async def accept_invite(
     if member is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "INVALID_INVITE", "message": "Invitation token is invalid or already used."},
+            detail={
+                "code": "INVALID_INVITE",
+                "message": "Invitation token is invalid or already used.",
+            },
         )
 
     now = datetime.now(UTC)
@@ -171,7 +185,10 @@ async def accept_invite(
     if member.email.strip().lower() != current_user.email.strip().lower():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "INVITE_EMAIL_MISMATCH", "message": "Invitation belongs to a different email address."},
+            detail={
+                "code": "INVITE_EMAIL_MISMATCH",
+                "message": "Invitation belongs to a different email address.",
+            },
         )
 
     member.user_id = current_user.id
@@ -200,7 +217,10 @@ async def remove_member(
     if owner_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "OWNER_REQUIRED", "message": "Only the vault owner can remove members."},
+            detail={
+                "code": "OWNER_REQUIRED",
+                "message": "Only the vault owner can remove members.",
+            },
         )
     if member.role == "owner":
         raise HTTPException(

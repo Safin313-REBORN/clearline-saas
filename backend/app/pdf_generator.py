@@ -13,11 +13,11 @@ _CONTENT_W = _PAGE_W - (_MARGIN_L * 2)
 
 # Brand palette matching the Clearline web UI (0..1 RGB)
 _BRAND_RGB = "0.059 0.298 0.361"  # #0F4C5C
-_INK_DARK = "0.059 0.090 0.165"   # #0F172A
-_INK_MID = "0.278 0.333 0.412"    # #475569
+_INK_DARK = "0.059 0.090 0.165"  # #0F172A
+_INK_MID = "0.278 0.333 0.412"  # #475569
 _INK_MUTED = "0.392 0.455 0.545"  # #64748B
 _CANVAS_BG = "0.973 0.980 0.988"  # #F8FAFC
-_HAIRLINE = "0.886 0.910 0.941"   # #E2E8F0
+_HAIRLINE = "0.886 0.910 0.941"  # #E2E8F0
 _WHITE = "1 1 1"
 
 
@@ -69,7 +69,9 @@ def _draw_text(
     size: float = 9.5,
     rgb: str = _INK_DARK,
 ) -> None:
-    ops.append(f"BT /{font} {size:.1f} Tf {rgb} rg 1 0 0 1 {x:.1f} {y:.1f} Tm ({_pdf_escape(text)}) Tj ET")
+    ops.append(
+        f"BT /{font} {size:.1f} Tf {rgb} rg 1 0 0 1 {x:.1f} {y:.1f} Tm ({_pdf_escape(text)}) Tj ET"
+    )
 
 
 def _draw_rect(
@@ -105,16 +107,22 @@ def _draw_kv_table(
     val_w = _CONTENT_W - label_w
 
     # Header bar
-    _draw_rect(ops, _MARGIN_L, y - row_h, _CONTENT_W, row_h, fill_rgb=_CANVAS_BG, stroke_rgb=_HAIRLINE)
+    _draw_rect(
+        ops, _MARGIN_L, y - row_h, _CONTENT_W, row_h, fill_rgb=_CANVAS_BG, stroke_rgb=_HAIRLINE
+    )
     _draw_text(ops, _MARGIN_L + 8, y - 13.5, "Field", font="F2", size=8.5, rgb=_INK_DARK)
     _draw_text(ops, _MARGIN_L + label_w + 8, y - 13.5, "Value", font="F2", size=8.5, rgb=_INK_DARK)
     y -= row_h
 
     for label, value in rows:
         _draw_rect(ops, _MARGIN_L, y - row_h, label_w, row_h, fill_rgb=_WHITE, stroke_rgb=_HAIRLINE)
-        _draw_rect(ops, _MARGIN_L + label_w, y - row_h, val_w, row_h, fill_rgb=_WHITE, stroke_rgb=_HAIRLINE)
+        _draw_rect(
+            ops, _MARGIN_L + label_w, y - row_h, val_w, row_h, fill_rgb=_WHITE, stroke_rgb=_HAIRLINE
+        )
         _draw_text(ops, _MARGIN_L + 8, y - 13.5, label[:30], font="F1", size=9.0, rgb=_INK_MID)
-        _draw_text(ops, _MARGIN_L + label_w + 8, y - 13.5, value[:62], font="F3", size=8.5, rgb=_INK_DARK)
+        _draw_text(
+            ops, _MARGIN_L + label_w + 8, y - 13.5, value[:62], font="F3", size=8.5, rgb=_INK_DARK
+        )
         y -= row_h
 
     return y - 18
@@ -138,10 +146,9 @@ def _assemble_pdf(objects: list[bytes]) -> bytes:
         out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
 
     out.extend(
-        (
-            f"trailer\n<< /Size {count} /Root 1 0 R >>\n"
-            f"startxref\n{xref_pos}\n%%EOF\n"
-        ).encode("ascii")
+        (f"trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n").encode(
+            "ascii"
+        )
     )
     return bytes(out)
 
@@ -165,22 +172,36 @@ def build_claim_pdf_bytes(
     # Top header banner
     _draw_rect(ops, _MARGIN_L, _PAGE_H - 64, _CONTENT_W, 24, fill_rgb=_BRAND_RGB)
     _draw_text(
-        ops, _MARGIN_L + 10, _PAGE_H - 55.5,
+        ops,
+        _MARGIN_L + 10,
+        _PAGE_H - 55.5,
         "CLEARLINE  |  WARRANTY CLAIM PACKET",
-        font="F2", size=9.0, rgb=_WHITE,
+        font="F2",
+        size=9.0,
+        rgb=_WHITE,
     )
     _draw_text(
-        ops, _MARGIN_L + _CONTENT_W - 115, _PAGE_H - 55.5,
+        ops,
+        _MARGIN_L + _CONTENT_W - 115,
+        _PAGE_H - 55.5,
         f"REF: {packet_ref}",
-        font="F3", size=8.5, rgb=_WHITE,
+        font="F3",
+        size=8.5,
+        rgb=_WHITE,
     )
 
     # Title & holder line
-    _draw_text(ops, _MARGIN_L, _PAGE_H - 96, warranty.item_name[:58], font="F2", size=17.0, rgb=_INK_DARK)
     _draw_text(
-        ops, _MARGIN_L, _PAGE_H - 114,
+        ops, _MARGIN_L, _PAGE_H - 96, warranty.item_name[:58], font="F2", size=17.0, rgb=_INK_DARK
+    )
+    _draw_text(
+        ops,
+        _MARGIN_L,
+        _PAGE_H - 114,
         f"Compiled: {generated_at}   |   Holder: {user.full_name} ({user.email})",
-        font="F1", size=8.5, rgb=_INK_MID,
+        font="F1",
+        size=8.5,
+        rgb=_INK_MID,
     )
     _draw_rect(ops, _MARGIN_L, _PAGE_H - 124, _CONTENT_W, 1.5, fill_rgb=_BRAND_RGB)
 
@@ -264,7 +285,15 @@ def build_claim_pdf_bytes(
             draw_w = img_w * scale
             draw_h = img_h * scale
             img_y = box_y - 26 - draw_h
-            _draw_text(ops, _MARGIN_L, box_y - 16, "Embedded JPEG Receipt Preview", font="F2", size=9.0, rgb=_INK_DARK)
+            _draw_text(
+                ops,
+                _MARGIN_L,
+                box_y - 16,
+                "Embedded JPEG Receipt Preview",
+                font="F2",
+                size=9.0,
+                rgb=_INK_DARK,
+            )
             _draw_rect(ops, _MARGIN_L, img_y, draw_w, draw_h, stroke_rgb=_HAIRLINE)
             ops.append(f"q {draw_w:.1f} 0 0 {draw_h:.1f} {_MARGIN_L:.1f} {img_y:.1f} cm /Im1 Do Q")
             img_obj_num = 8
@@ -285,21 +314,21 @@ def build_claim_pdf_bytes(
 
     xobj_entry = f" /XObject << /Im1 {img_obj_num} 0 R >>" if img_obj_num is not None else ""
     objects: list[bytes] = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",                                       # 1 Catalog
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",                               # 2 Pages
+        b"<< /Type /Catalog /Pages 2 0 R >>",  # 1 Catalog
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",  # 2 Pages
         (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_PAGE_W} {_PAGE_H}] "
             f"/Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >>{xobj_entry} >> "
             f"/Contents 7 0 R >>"
-        ).encode("ascii"),                                                          # 3 Page
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",                  # 4 F1 Regular
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",             # 5 F2 Bold
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",                    # 6 F3 Mono
+        ).encode("ascii"),  # 3 Page
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",  # 4 F1 Regular
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",  # 5 F2 Bold
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",  # 6 F3 Mono
         (
             f"<< /Length {len(stream_bytes)} /Filter /FlateDecode >>\nstream\n".encode("ascii")
             + stream_bytes
             + b"\nendstream"
-        ),                                                                          # 7 Content stream
+        ),  # 7 Content stream
     ]
     if img_obj_num is not None and jpeg_embed is not None:
         raw_jpeg, img_w, img_h = jpeg_embed
@@ -309,6 +338,6 @@ def build_claim_pdf_bytes(
             f"/Length {len(raw_jpeg)} >>\nstream\n".encode("ascii")
             + raw_jpeg
             + b"\nendstream"
-        )                                                                           # 8 JPEG XObject
+        )  # 8 JPEG XObject
 
     return _assemble_pdf(objects)

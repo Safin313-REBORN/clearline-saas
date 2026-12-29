@@ -110,7 +110,11 @@ async def dashboard_summary(
     for s in subs:
         if s.status == "canceled":
             continue
-        due = s.trial_end_date if s.billing_cycle == "trial" and s.trial_end_date else s.next_billing_date
+        due = (
+            s.trial_end_date
+            if s.billing_cycle == "trial" and s.trial_end_date
+            else s.next_billing_date
+        )
         days_left = (due - today).days
         timeline.append(
             TimelineItem(
@@ -173,7 +177,20 @@ async def dashboard_summary(
     )
 
     # 6-month cashflow projection
-    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    month_names = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ]
     cashflow: list[CashflowPoint] = []
     for i in range(6):
         yr, mo = _add_months(today.year, today.month, i)
@@ -181,7 +198,11 @@ async def dashboard_summary(
         for s in subs:
             if s.status != "active" or s.billing_cycle == "monthly":
                 continue
-            due = s.trial_end_date if s.billing_cycle == "trial" and s.trial_end_date else s.next_billing_date
+            due = (
+                s.trial_end_date
+                if s.billing_cycle == "trial" and s.trial_end_date
+                else s.next_billing_date
+            )
             if s.billing_cycle == "quarterly":
                 diff = (yr - due.year) * 12 + (mo - due.month)
                 if diff >= 0 and diff % 3 == 0:

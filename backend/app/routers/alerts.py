@@ -70,7 +70,9 @@ async def run_alerts_cron(
     if (
         not settings.CRON_SECRET
         or not x_cron_secret
-        or not secrets.compare_digest(x_cron_secret.encode("utf-8"), settings.CRON_SECRET.encode("utf-8"))
+        or not secrets.compare_digest(
+            x_cron_secret.encode("utf-8"), settings.CRON_SECRET.encode("utf-8")
+        )
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -103,7 +105,15 @@ async def run_alerts_cron(
         if days_left in (alert_days or [30, 7, 1]):
             idem_key = f"subscription:{sub_id}:{due.isoformat()}:{today.isoformat()}"
             candidates.append(
-                ("subscription", sub_id, owner_id, email, due, f"{vendor} due in {days_left}d", idem_key)
+                (
+                    "subscription",
+                    sub_id,
+                    owner_id,
+                    email,
+                    due,
+                    f"{vendor} due in {days_left}d",
+                    idem_key,
+                )
             )
 
     war_rows = (
@@ -122,7 +132,15 @@ async def run_alerts_cron(
         if days_left in (30, 7, 1):
             idem_key = f"warranty:{war_id}:{expiry_date.isoformat()}:{today.isoformat()}"
             candidates.append(
-                ("warranty", war_id, owner_id, email, expiry_date, f"{item_name} warranty ends in {days_left}d", idem_key)
+                (
+                    "warranty",
+                    war_id,
+                    owner_id,
+                    email,
+                    expiry_date,
+                    f"{item_name} warranty ends in {days_left}d",
+                    idem_key,
+                )
             )
 
     doc_rows = (
@@ -142,7 +160,15 @@ async def run_alerts_cron(
         if days_left in (alert_days or [30, 7, 1]):
             idem_key = f"document:{doc_id}:{expiry_date.isoformat()}:{today.isoformat()}"
             candidates.append(
-                ("document", doc_id, owner_id, email, expiry_date, f"{doc_title} expires in {days_left}d", idem_key)
+                (
+                    "document",
+                    doc_id,
+                    owner_id,
+                    email,
+                    expiry_date,
+                    f"{doc_title} expires in {days_left}d",
+                    idem_key,
+                )
             )
 
     if not candidates:

@@ -51,7 +51,10 @@ async def create_user_account(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "EMAIL_EXISTS", "message": "An account with this email already exists."},
+            detail={
+                "code": "EMAIL_EXISTS",
+                "message": "An account with this email already exists.",
+            },
         ) from exc
     return user
 

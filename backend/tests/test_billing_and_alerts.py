@@ -110,7 +110,9 @@ async def test_internal_alerts_cron_secret_and_idempotency(client: AsyncClient):
     assert first.json()["skipped_idempotent"] == 0
 
     # Second run same day is idempotent -> 0 dispatched, 1 skipped
-    second = await client.post("/api/v1/internal/run-alerts", headers={"X-Cron-Secret": cron_secret})
+    second = await client.post(
+        "/api/v1/internal/run-alerts", headers={"X-Cron-Secret": cron_secret}
+    )
     assert second.status_code == 200
     assert second.json()["dispatched"] == 0
     assert second.json()["skipped_idempotent"] == 1

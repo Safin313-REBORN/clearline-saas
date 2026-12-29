@@ -4,6 +4,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.database import get_session_factory
 from app.models import User
+from tests.conftest import TEST_FIXTURE_PASSWORD
 
 
 async def test_register_login_argon2id_and_me(client: AsyncClient):
@@ -11,7 +12,7 @@ async def test_register_login_argon2id_and_me(client: AsyncClient):
         "/api/v1/auth/register",
         json={
             "email": "Owner@Example.com",
-            "password": "StrongPassword123!",
+            "password": TEST_FIXTURE_PASSWORD,
             "full_name": "Elena Novak",
         },
     )
@@ -23,13 +24,15 @@ async def test_register_login_argon2id_and_me(client: AsyncClient):
 
     # Verify password stored with Argon2id
     async with get_session_factory()() as db:
-        user = (await db.execute(select(User).where(User.email == "owner@example.com"))).scalar_one()
+        user = (
+            await db.execute(select(User).where(User.email == "owner@example.com"))
+        ).scalar_one()
         assert user.password_hash.startswith("$argon2id$")
 
     # Duplicate email rejected
     dup = await client.post(
         "/api/v1/auth/register",
-        json={"email": "owner@example.com", "password": "StrongPassword123!", "full_name": "Dup"},
+        json={"email": "owner@example.com", "password": TEST_FIXTURE_PASSWORD, "full_name": "Dup"},
     )
     assert dup.status_code == 409
 
@@ -52,7 +55,11 @@ async def test_register_login_argon2id_and_me(client: AsyncClient):
 async def test_refresh_rotation_and_reuse_detection(client: AsyncClient):
     reg = await client.post(
         "/api/v1/auth/register",
-        json={"email": "rot@example.com", "password": "StrongPassword123!", "full_name": "Rot User"},
+        json={
+            "email": "rot@example.com",
+            "password": TEST_FIXTURE_PASSWORD,
+            "full_name": "Rot User",
+        },
     )
     assert reg.status_code == 201
     old_refresh = reg.cookies.get("clearline_refresh")
@@ -106,7 +113,7 @@ async def test_concurrent_duplicate_register_maps_integrity_error_to_409(
 
     first = await client.post(
         "/api/v1/auth/register",
-        json={"email": "race@example.com", "password": "StrongPassword123!", "full_name": "First"},
+        json={"email": "race@example.com", "password": TEST_FIXTURE_PASSWORD, "full_name": "First"},
     )
     assert first.status_code == 201
 
@@ -116,7 +123,7 @@ async def test_concurrent_duplicate_register_maps_integrity_error_to_409(
             await create_user_account(
                 db,
                 email="RACE@example.com",
-                password="StrongPassword123!",
+                password=TEST_FIXTURE_PASSWORD,
                 full_name="Second",
                 currency="USD",
             )

@@ -7,6 +7,14 @@ Clearline is an institutional-grade B2C SaaS web app for protecting subscription
 | **GitHub repo** | `backend/` | `frontend/` |
 | **Submission ZIP** | `FastAPI API/` | `Next.js Web/` |
 
+## Quickstart & Audit Summary
+- **Prerequisites:** `Python 3.12`, `Node 22+`, `PostgreSQL 16`
+- **Setup & Run Order:** `cp .env.example .env` → `createdb clearline_saas` → `psql "$DATABASE_URL" -f database/schema.sql` → `(cd backend && pip install --require-hashes -r requirements.txt && alembic upgrade head && uvicorn app.main:app --port 8000)` → `(cd frontend && npm ci && npm run build && npm start)`
+- **Docker Alternative:** set `POSTGRES_PASSWORD`, `JWT_SECRET`, and `CRON_SECRET` in `.env`, then `docker compose up --build` (runs `alembic upgrade head` automatically)
+- **Dependency Audits:** `pip-audit -r requirements.txt` → **0 vulnerabilities** (zero ignores) · `npm audit --omit=dev` → **0 vulnerabilities**
+- **Static & Runtime Tests:** `ruff check` + `ruff format --check` + `mypy` + `bandit` + `pytest` (`19 passed`) · `eslint` + `tsc` + `vitest` (`2/2 files`) + `next build` (`21/21` pages)
+- **Secrets Scan:** `gitleaks` → `no leaks found` (ephemeral `openssl rand -hex 32` secrets generated per CI run)
+
 ## Live Demo
 - **Web App:** https://clearline-saas-blush.vercel.app · **API:** https://clearline-api.onrender.com/ready
 - **Demo Account:** `demo@clearline.example` *(Household tier; password supplied in the reviewer submission form — never stored in plaintext. Register at `/register` to test the Free 5-item cap.)*

@@ -15,7 +15,7 @@ from app.config import Settings, get_settings
 from app.database import get_session_factory
 from app.models import ReceiptBlob, User
 from app.security import rate_limiter
-from tests.conftest import register_and_auth
+from tests.conftest import TEST_FIXTURE_PASSWORD, register_and_auth
 
 VALID_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -31,7 +31,9 @@ def _sign_stripe(payload: bytes, secret: str) -> str:
 
 async def test_idor_blocked_across_all_resources(client: AsyncClient):
     _, token_a = await register_and_auth(client, email="victim@example.com", full_name="Victim A")
-    _, token_b = await register_and_auth(client, email="attacker@example.com", full_name="Attacker B")
+    _, token_b = await register_and_auth(
+        client, email="attacker@example.com", full_name="Attacker B"
+    )
     ha = {"Authorization": f"Bearer {token_a}"}
     hb = {"Authorization": f"Bearer {token_b}"}
     today = date.today()
@@ -97,13 +99,21 @@ async def test_idor_blocked_across_all_resources(client: AsyncClient):
         ("DELETE", f"/api/v1/documents/{doc_id}", {}),
     ]:
         res = await client.request(method, path, headers=hb, **kwargs)
-        assert res.status_code == 404, f"Expected 404 on cross-user {method} {path}, got {res.status_code}"
+        assert res.status_code == 404, (
+            f"Expected 404 on cross-user {method} {path}, got {res.status_code}"
+        )
 
 
 async def test_household_owner_rbac_and_single_use_email_bound_invite(client: AsyncClient):
-    _, token_owner = await register_and_auth(client, email="hh_owner@example.com", full_name="Owner")
-    _, token_partner = await register_and_auth(client, email="partner@example.com", full_name="Partner")
-    _, token_stranger = await register_and_auth(client, email="stranger@example.com", full_name="Stranger")
+    _, token_owner = await register_and_auth(
+        client, email="hh_owner@example.com", full_name="Owner"
+    )
+    _, token_partner = await register_and_auth(
+        client, email="partner@example.com", full_name="Partner"
+    )
+    _, token_stranger = await register_and_auth(
+        client, email="stranger@example.com", full_name="Stranger"
+    )
     ho = {"Authorization": f"Bearer {token_owner}"}
     hp = {"Authorization": f"Bearer {token_partner}"}
     hs = {"Authorization": f"Bearer {token_stranger}"}
@@ -174,18 +184,22 @@ async def test_expired_and_tampered_jwt_and_refresh_family_revocation(
 
     # 1. Expired JWT rejected (401)
     expired_token = make_token(user_id, expired=True)
-    res_exp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"})
+    res_exp = await client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"}
+    )
     assert res_exp.status_code == 401
 
     # 2. Tampered JWT signature rejected (401)
     tampered_token = make_token(user_id, tamper=True)
-    res_tamp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tampered_token}"})
+    res_tamp = await client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {tampered_token}"}
+    )
     assert res_tamp.status_code == 401
 
     # 3. Logged-out refresh token rejected and triggers refresh-family revocation on replay
     login = await client.post(
         "/api/v1/auth/login",
-        json={"email": "tokenabuse@example.com", "password": "CorrectHorse99!"},
+        json={"email": "tokenabuse@example.com", "password": TEST_FIXTURE_PASSWORD},
     )
     assert login.status_code == 200
     rt = login.cookies.get("clearline_refresh")
@@ -221,7 +235,7 @@ async def test_sql_injection_and_mass_assignment_defense(client: AsyncClient):
         "/api/v1/auth/register",
         json={
             "email": "mass@example.com",
-            "password": "StrongPassword123!",
+            "password": TEST_FIXTURE_PASSWORD,
             "full_name": "Mass Assign",
             "plan_tier": "household",
         },
@@ -381,9 +395,13 @@ async def test_plan_cap_webhook_forgery_and_account_self_deletion(client: AsyncC
 
     # Valid signed webhook accepted once and idempotent on replay
     sig = _sign_stripe(payload, get_settings().STRIPE_WEBHOOK_SECRET)
-    ok1 = await client.post("/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig})
+    ok1 = await client.post(
+        "/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig}
+    )
     assert ok1.status_code == 200 and ok1.json()["duplicate"] is False
-    ok2 = await client.post("/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig})
+    ok2 = await client.post(
+        "/api/v1/billing/webhook", content=payload, headers={"Stripe-Signature": sig}
+    )
     assert ok2.status_code == 200 and ok2.json()["duplicate"] is True
 
     # Self-deletion removes user AND durable receipt_blobs row

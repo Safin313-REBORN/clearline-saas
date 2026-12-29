@@ -2,11 +2,21 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-30
+
+### Changed
+- Hash-pinned backend dev dependencies (`backend/requirements-dev.in` → `backend/requirements-dev.txt`) and enforced `pip install --require-hashes -r requirements-dev.txt` plus `ruff format --check` in CI.
+- Set `docker-compose.yml` `api` `env_file` to `{ path: .env, required: false }` while keeping fail-fast `:?` guards on `POSTGRES_PASSWORD`, `JWT_SECRET`, and `CRON_SECRET`.
+- Replaced `change_me_db_password` in `.env.example` with `REPLACE_ME_openssl_rand_hex_24` and documented substitution on `DATABASE_URL`.
+- Added a compact **Quickstart & Audit Summary** near the top of `README.md`; packaged ZIP docs (`README.md`, `CLAUDE.md`, `HowToSetup.md`) rewrite commands to `cd "FastAPI API"` and `cd "Next.js Web"`.
+- Refactored `AuthScreen.tsx` (`mapZodIssues`, `runSubmit`), `auth.tsx` (`postAuth`), `sessions.py` (`rotate_refresh_session`, `revoke_refresh_token`), `config.py` (`MIN_SECRET_LENGTH`, `DISALLOWED_SECRET_PLACEHOLDERS`), `conftest.py` (`TEST_FIXTURE_PASSWORD`), and `test_config_parity.py` (works with both `frontend/` and `Next.js Web/`).
+- Applied `ruff format` across `backend/app` and `backend/tests`.
+
 ## [1.0.3] - 2026-12-29
 
 ### Removed
 - Removed `reportlab` and `pillow` completely — eliminates `CVE-2026-137940` and all `--ignore-vuln` flags (`pip-audit -r requirements.txt` passes with **0 vulnerabilities**).
-- Consolidated to a single hash-pinned `backend/requirements.txt` (removed redundant `backend/requirements.lock`).
+- Consolidated to a single hash-pinned `backend/requirements.txt` (removed redundant secondary lockfile).
 
 ### Added
 - Zero-dependency pure-Python PDF 1.4 Warranty Claim Packet generator (`backend/app/pdf_generator.py`) with Helvetica typography, structured metadata tables, SHA-256 receipt verification block, and native JPEG `/DCTDecode` XObject embedding.

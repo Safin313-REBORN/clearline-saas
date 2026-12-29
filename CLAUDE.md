@@ -21,17 +21,17 @@
   - `app/storage.py` — Durable receipt storage (`s3` | `db` `receipt_blobs` | dev-only `local`)
   - `app/deps.py` — `get_current_user`, `get_scoped_record` (strict `404`), `enforce_plan_item_limit` (`402`)
   - `app/routers/` — `health`, `auth`, `dashboard`, `subscriptions`, `warranties`, `documents`, `household` (owner-only + single-use email-bound invites), `export`, `billing` (`stripe.Webhook.construct_event`), `alerts` (batched JOINs, cron hidden from OpenAPI via `include_in_schema=False`)
-  - `requirements.in` → single SHA-256 hash-pinned `requirements.txt` (zero Pillow/ReportLab); `requirements-dev.txt`
+  - `requirements.in` → single SHA-256 hash-pinned `requirements.txt` (zero Pillow/ReportLab); `requirements-dev.in` → hash-pinned `requirements-dev.txt`
 - `database/` — `schema.sql` (manual/VPS), `seed.sql` (dev-only) · `docs/` — `api-reference.md`, `audit-screenshots/` · `docker-compose.yml` · `render.yaml` · `.github/workflows/{ci,daily-alerts}.yml`
 
 ## Supply-Chain Note (`frontend/package.json`)
-`overrides.postcss = "8.5.35"` is intentionally retained because `next@15.5.31` pins `postcss <=8.5.22`, which triggers `GHSA-qx2v-qp2m-jg93`, `GHSA-6g55-p6wh-862q`, `GHSA-fxqj-rqcc-2cmp`, and `GHSA-r28c-9q8g-f849` (upstream fix requires breaking Next.js 16 upgrade). With the override active, `npm audit --omit=dev` reports **0 vulnerabilities**.
+`overrides.postcss = "8.5.35"` is retained because `next@15.5.31` (latest `15.5.x`) pins `postcss <=8.5.22`, triggering `GHSA-qx2v-qp2m-jg93`, `GHSA-6g55-p6wh-862q`, `GHSA-fxqj-rqcc-2cmp`, and `GHSA-r28c-9q8g-f849` (fix requires breaking Next.js 16 upgrade); with it active, `npm audit --omit=dev` reports **0 vulnerabilities**.
 
 ## Key Verification Commands
 ```bash
 # Backend (zero ignores)
-cd backend && pip install --require-hashes -r requirements.txt
-pip-audit -r requirements.txt && ruff check app tests && mypy app && bandit -r app -q && pytest -v
+cd backend && pip install --require-hashes -r requirements.txt && pip install --require-hashes -r requirements-dev.txt
+pip-audit -r requirements.txt && ruff check app tests && ruff format --check app tests && mypy app && bandit -r app -q && pytest -v
 
 # Frontend
 cd frontend && npm ci && npm audit --omit=dev && npm run lint && npm run typecheck && npm test && npm run build

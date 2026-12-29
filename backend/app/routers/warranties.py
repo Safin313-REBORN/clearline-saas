@@ -210,9 +210,7 @@ async def download_receipt(
     return Response(
         content=payload,
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{record.receipt_storage_key}"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="{record.receipt_storage_key}"'},
     )
 
 
@@ -241,7 +239,5 @@ async def get_claim_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="clearline-claim-{safe_ref}.pdf"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="clearline-claim-{safe_ref}.pdf"'},
     )

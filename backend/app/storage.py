@@ -112,6 +112,7 @@ async def get_receipt(
     if backend == "s3":
         client = _get_s3_client()
         try:
+
             def _fetch() -> tuple[bytes, str]:
                 obj = client.get_object(Bucket=settings.S3_BUCKET, Key=f"receipts/{safe_key}")
                 body = obj["Body"].read()

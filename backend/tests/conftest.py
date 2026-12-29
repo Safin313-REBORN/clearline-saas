@@ -21,6 +21,8 @@ _PG_SERVER = None
 _PG_TMPDIR = None
 _UPLOAD_TMPDIR = None
 
+TEST_FIXTURE_PASSWORD = "FixtureTestPassword99!"
+
 
 def _ensure_postgres_url() -> str:
     """Use external DATABASE_URL when provided (e.g. CI), else launch pgserver."""
@@ -103,7 +105,7 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
 async def register_and_auth(
     client: AsyncClient,
     email: str = "elena@example.com",
-    password: str = "CorrectHorse99!",
+    password: str = TEST_FIXTURE_PASSWORD,
     full_name: str = "Elena Novak",
 ) -> tuple[dict, str]:
     resp = await client.post(
@@ -132,11 +134,7 @@ def make_token() -> Callable[..., str]:
         else:
             iat_ts = int(time.time())
             exp_ts = iat_ts + 900
-        secret = (
-            "wrong-attacker-secret-key-32bytes-minimum"
-            if tamper
-            else settings.JWT_SECRET
-        )
+        secret = "wrong-attacker-secret-key-32bytes-minimum" if tamper else settings.JWT_SECRET
         return jwt.encode(
             {"sub": user_id, "type": "access", "iat": iat_ts, "exp": exp_ts},
             secret,

@@ -81,7 +81,9 @@ async def test_free_plan_five_item_cap_and_upgrade(client: AsyncClient):
 
     # Upgrade to personal -> 6th item now allowed
     async with get_session_factory()() as db:
-        await db.execute(update(User).where(User.email == "cap@example.com").values(plan_tier="personal"))
+        await db.execute(
+            update(User).where(User.email == "cap@example.com").values(plan_tier="personal")
+        )
         await db.commit()
 
     allowed = await client.post(
@@ -122,14 +124,18 @@ async def test_rbac_isolation_and_crud(client: AsyncClient):
     assert bob_list.status_code == 200
     assert bob_list.json()["total"] == 0
 
-    bob_patch = await client.patch(f"/api/v1/subscriptions/{sub_id}", headers=hb, json={"status": "canceled"})
+    bob_patch = await client.patch(
+        f"/api/v1/subscriptions/{sub_id}", headers=hb, json={"status": "canceled"}
+    )
     assert bob_patch.status_code == 404
 
     bob_del = await client.delete(f"/api/v1/subscriptions/{sub_id}", headers=hb)
     assert bob_del.status_code == 404
 
     # Alice updates and filters cleanly
-    alice_patch = await client.patch(f"/api/v1/subscriptions/{sub_id}", headers=ha, json={"status": "canceled"})
+    alice_patch = await client.patch(
+        f"/api/v1/subscriptions/{sub_id}", headers=ha, json={"status": "canceled"}
+    )
     assert alice_patch.status_code == 200
     assert alice_patch.json()["status"] == "canceled"
 

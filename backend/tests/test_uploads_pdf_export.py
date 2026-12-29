@@ -62,7 +62,13 @@ async def test_receipt_upload_magic_bytes_pdf_and_export(client: AsyncClient):
     huge = await client.post(
         f"/api/v1/warranties/{war_id}/receipt",
         headers=headers,
-        files={"file": ("huge.pdf", b"%PDF-1.4\n" + b"0" * (10 * 1024 * 1024 + 5) + b"%%EOF", "application/pdf")},
+        files={
+            "file": (
+                "huge.pdf",
+                b"%PDF-1.4\n" + b"0" * (10 * 1024 * 1024 + 5) + b"%%EOF",
+                "application/pdf",
+            )
+        },
     )
     assert huge.status_code == 413
 

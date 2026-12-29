@@ -30,7 +30,9 @@ async def export_archive(
     subs = list(
         (
             await db.execute(
-                select(Subscription).where(scope_filter(Subscription, current_user.id, household_ids))
+                select(Subscription).where(
+                    scope_filter(Subscription, current_user.id, household_ids)
+                )
             )
         )
         .scalars()
@@ -93,7 +95,9 @@ async def export_archive(
                 "purchase_price_cents": w.purchase_price_cents,
                 "currency": w.currency,
                 "warranty_expiry_date": w.warranty_expiry_date.isoformat(),
-                "return_window_end": w.return_window_end.isoformat() if w.return_window_end else None,
+                "return_window_end": w.return_window_end.isoformat()
+                if w.return_window_end
+                else None,
                 "receipt_storage_key": w.receipt_storage_key,
             }
             for w in wars
@@ -130,23 +134,67 @@ async def export_archive(
 
         sub_csv = io.StringIO()
         writer = csv.writer(sub_csv)
-        writer.writerow(["vendor_name", "category", "amount_cents", "currency", "billing_cycle", "next_billing_date", "status"])
+        writer.writerow(
+            [
+                "vendor_name",
+                "category",
+                "amount_cents",
+                "currency",
+                "billing_cycle",
+                "next_billing_date",
+                "status",
+            ]
+        )
         for s in subs:
-            writer.writerow([s.vendor_name, s.category, s.amount_cents, s.currency, s.billing_cycle, s.next_billing_date.isoformat(), s.status])
+            writer.writerow(
+                [
+                    s.vendor_name,
+                    s.category,
+                    s.amount_cents,
+                    s.currency,
+                    s.billing_cycle,
+                    s.next_billing_date.isoformat(),
+                    s.status,
+                ]
+            )
         zf.writestr("subscriptions.csv", sub_csv.getvalue())
 
         war_csv = io.StringIO()
         writer = csv.writer(war_csv)
-        writer.writerow(["item_name", "brand", "serial_number", "merchant", "purchase_date", "purchase_price_cents", "currency", "warranty_expiry_date"])
+        writer.writerow(
+            [
+                "item_name",
+                "brand",
+                "serial_number",
+                "merchant",
+                "purchase_date",
+                "purchase_price_cents",
+                "currency",
+                "warranty_expiry_date",
+            ]
+        )
         for w in wars:
-            writer.writerow([w.item_name, w.brand, w.serial_number, w.merchant, w.purchase_date.isoformat(), w.purchase_price_cents, w.currency, w.warranty_expiry_date.isoformat()])
+            writer.writerow(
+                [
+                    w.item_name,
+                    w.brand,
+                    w.serial_number,
+                    w.merchant,
+                    w.purchase_date.isoformat(),
+                    w.purchase_price_cents,
+                    w.currency,
+                    w.warranty_expiry_date.isoformat(),
+                ]
+            )
         zf.writestr("warranties.csv", war_csv.getvalue())
 
         doc_csv = io.StringIO()
         writer = csv.writer(doc_csv)
         writer.writerow(["doc_title", "doc_type", "issuer", "identifier_masked", "expiry_date"])
         for d in docs:
-            writer.writerow([d.doc_title, d.doc_type, d.issuer, d.identifier_masked, d.expiry_date.isoformat()])
+            writer.writerow(
+                [d.doc_title, d.doc_type, d.issuer, d.identifier_masked, d.expiry_date.isoformat()]
+            )
         zf.writestr("documents.csv", doc_csv.getvalue())
 
         for safe_name, payload in receipt_entries:

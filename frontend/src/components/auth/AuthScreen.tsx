@@ -31,6 +31,28 @@ export function AuthScreen({ defaultMode = "login" }: { defaultMode?: "login" | 
     }
   }, [isLoading, user, router]);
 
+  function mapZodIssues(
+    issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>
+  ): Record<string, string> {
+    const errs: Record<string, string> = {};
+    for (const issue of issues) {
+      errs[String(issue.path[0])] = issue.message;
+    }
+    return errs;
+  }
+
+  async function runSubmit(action: () => Promise<void>, fallbackMessage: string) {
+    setSubmitting(true);
+    try {
+      await action();
+      router.push("/app");
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : fallbackMessage);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFieldErrors({});
@@ -39,43 +61,29 @@ export function AuthScreen({ defaultMode = "login" }: { defaultMode?: "login" | 
     if (mode === "login") {
       const parsed = loginSchema.safeParse({ email, password });
       if (!parsed.success) {
-        const errs: Record<string, string> = {};
-        for (const issue of parsed.error.issues) {
-          errs[String(issue.path[0])] = issue.message;
-        }
-        setFieldErrors(errs);
+        setFieldErrors(mapZodIssues(parsed.error.issues));
         return;
       }
-      setSubmitting(true);
-      try {
-        await login(parsed.data.email, parsed.data.password);
-        router.push("/app");
-      } catch (err) {
-        setFormError(err instanceof ApiError ? err.message : "Unable to sign in right now.");
-      } finally {
-        setSubmitting(false);
-      }
+      await runSubmit(
+        async () => {
+          await login(parsed.data.email, parsed.data.password);
+        },
+        "Unable to sign in right now."
+      );
       return;
     }
 
     const parsed = registerSchema.safeParse({ full_name: fullName, email, password });
     if (!parsed.success) {
-      const errs: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        errs[String(issue.path[0])] = issue.message;
-      }
-      setFieldErrors(errs);
+      setFieldErrors(mapZodIssues(parsed.error.issues));
       return;
     }
-    setSubmitting(true);
-    try {
-      await register(parsed.data);
-      router.push("/app");
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Unable to create account right now.");
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async () => {
+        await register(parsed.data);
+      },
+      "Unable to create account right now."
+    );
   }
 
   return (

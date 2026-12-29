@@ -75,30 +75,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const data = await apiFetch<AuthTokenResponse>("/api/v1/auth/login", {
+  const postAuth = useCallback(
+    async <T extends AuthTokenResponse = AuthTokenResponse>(
+      path: string,
+      body: Record<string, unknown>
+    ): Promise<ApiUser> => {
+      const data = await apiFetch<T>(path, {
         method: "POST",
         skipAuth: true,
         skipRefresh: true,
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(body),
       });
       return applySession(data);
     },
     [applySession]
   );
 
+  const login = useCallback(
+    (email: string, password: string) => postAuth("/api/v1/auth/login", { email, password }),
+    [postAuth]
+  );
+
   const register = useCallback(
-    async (payload: { email: string; password: string; full_name: string; currency?: string }) => {
-      const data = await apiFetch<AuthTokenResponse>("/api/v1/auth/register", {
-        method: "POST",
-        skipAuth: true,
-        skipRefresh: true,
-        body: JSON.stringify({ currency: "USD", ...payload }),
-      });
-      return applySession(data);
-    },
-    [applySession]
+    (payload: { email: string; password: string; full_name: string; currency?: string }) =>
+      postAuth("/api/v1/auth/register", { currency: "USD", ...payload }),
+    [postAuth]
   );
 
   const logout = useCallback(async () => {

@@ -79,12 +79,8 @@ async def count_user_items(db: AsyncSession, user_id: uuid.UUID) -> int:
     sub_count = await db.scalar(
         select(func.count(Subscription.id)).where(Subscription.owner_id == user_id)
     )
-    war_count = await db.scalar(
-        select(func.count(Warranty.id)).where(Warranty.owner_id == user_id)
-    )
-    doc_count = await db.scalar(
-        select(func.count(Document.id)).where(Document.owner_id == user_id)
-    )
+    war_count = await db.scalar(select(func.count(Warranty.id)).where(Warranty.owner_id == user_id))
+    doc_count = await db.scalar(select(func.count(Document.id)).where(Document.owner_id == user_id))
     return int((sub_count or 0) + (war_count or 0) + (doc_count or 0))
 
 

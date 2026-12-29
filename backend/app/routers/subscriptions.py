@@ -89,7 +89,9 @@ async def create_subscription(
         status=payload.status,
         cancel_url=payload.cancel_url,
         notes=payload.notes,
-        alert_days_before=sorted({int(d) for d in payload.alert_days_before if d >= 0}, reverse=True)
+        alert_days_before=sorted(
+            {int(d) for d in payload.alert_days_before if d >= 0}, reverse=True
+        )
         or [30, 7, 1],
     )
     db.add(record)

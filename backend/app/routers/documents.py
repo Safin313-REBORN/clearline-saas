@@ -85,7 +85,9 @@ async def create_document(
         identifier_masked=payload.identifier_masked.strip(),
         expiry_date=payload.expiry_date,
         renewal_url=payload.renewal_url,
-        alert_days_before=sorted({int(d) for d in payload.alert_days_before if d >= 0}, reverse=True)
+        alert_days_before=sorted(
+            {int(d) for d in payload.alert_days_before if d >= 0}, reverse=True
+        )
         or [30, 7, 1],
         notes=payload.notes,
     )

@@ -4,7 +4,14 @@ from typing import Literal
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_WEAK_SECRET_MARKERS = ("replace-with", "change-me", "placeholder", "dev-insecure", "dev-cron")
+MIN_SECRET_LENGTH = 32
+DISALLOWED_SECRET_PLACEHOLDERS = (
+    "replace-with",
+    "change-me",
+    "placeholder",
+    "dev-insecure",
+    "dev-cron",
+)
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 FREE_PLAN_ITEM_LIMIT = 5
@@ -82,11 +89,11 @@ class Settings(BaseSettings):
                 lowered = secret.lower()
                 if (
                     not secret
-                    or len(secret) < 32
-                    or any(marker in lowered for marker in _WEAK_SECRET_MARKERS)
+                    or len(secret) < MIN_SECRET_LENGTH
+                    or any(marker in lowered for marker in DISALLOWED_SECRET_PLACEHOLDERS)
                 ):
                     raise ValueError(
-                        f"{field_name} must be at least 32 characters and must not use placeholder values when ENV=production."
+                        f"{field_name} must be at least {MIN_SECRET_LENGTH} characters and must not use placeholder values when ENV=production."
                     )
         return self
 

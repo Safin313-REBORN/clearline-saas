@@ -9,17 +9,17 @@ Clearline is an institutional-grade B2C SaaS web app for protecting subscription
 
 ## Live Demo
 - **Web App:** https://clearline-saas-blush.vercel.app · **API:** https://clearline-api.onrender.com/ready
-- **Demo Account:** `demo@clearline.example` *(Household tier; password provided in the reviewer submission form — never committed in plaintext. Register at `/register` to test the Free 5-item cap.)*
+- **Demo Account:** `demo@clearline.example` *(Household tier; password supplied in the reviewer submission form — never stored in plaintext. Register at `/register` to test the Free 5-item cap.)*
 
 ## 5 Differentiating Features
 1. **Renewal Tracking:** Monthly/quarterly/yearly ledger, annualized KPIs, and 6-month Recharts cashflow projection.
 2. **Trial Cutoff Alerts:** `trial_end_date` prioritization surfacing urgent cutoffs at the top of the timeline.
-3. **Receipt Upload:** PNG/JPEG/PDF uploads validated by magic bytes + Pillow pixel/dimension caps (`25 MP`, `8192 px`, `10 MB`) in durable `receipt_blobs` or S3/R2.
-4. **Claim PDF & Archive Export:** 1-click ReportLab Warranty Claim PDFs (`%PDF-`) plus streaming ZIP/JSON/CSV archive export.
-5. **Automated Alert Scheduling:** `secrets.compare_digest` `X-Cron-Secret` endpoint (`POST /api/v1/internal/run-alerts`) driven daily by `.github/workflows/daily-alerts.yml` with batched JOIN queries and idempotency keys.
+3. **Receipt Upload:** PNG/JPEG/PDF uploads validated by pure-Python magic-byte, CRC32, and dimension checks (`25 MP`, `8192 px`, `10 MB`) in durable `receipt_blobs` or S3/R2.
+4. **Claim PDF & Archive Export:** Zero-dependency pure-Python PDF 1.4 Warranty Claim Packets (`%PDF-1.4`, native JPEG `/DCTDecode`, SHA-256 verification) plus streaming ZIP/JSON/CSV archive export.
+5. **Automated Alert Scheduling:** `secrets.compare_digest` `X-Cron-Secret` endpoint (excluded from OpenAPI schema) driven daily by `.github/workflows/daily-alerts.yml` with batched SQL JOINs and idempotency keys.
 
 ## Security & Quality Highlights
-Argon2id auth · rotating `HttpOnly`/`Secure` refresh cookies w/ replay revocation · strict CSRF `Origin`/`Referer` enforcement (`403` if missing/untrusted) · fail-fast prod secret validator · scoped `404` anti-enumeration lookups · owner-only household RBAC w/ single-use email-bound invites · `stripe.Webhook.construct_event` (`400` fail-closed) · atomic `delete_user_account()` · hash-locked `requirements.lock` · CI (`.github/workflows/ci.yml`): lock sync check, `pip-audit`, Ruff, `mypy`, Bandit, Pytest, `npm audit`, ESLint, `tsc`, Vitest, `next build`, `gitleaks`.
+Zero-CVE backend (`pip-audit` 0 vulns, no ignore flags) · Zero-CVE prod frontend (`npm audit --omit=dev` 0 vulns) · Argon2id auth · rotating `HttpOnly`/`Secure` refresh cookies w/ replay revocation · strict CSRF `Origin`/`Referer` enforcement (`403` if missing/untrusted) · fail-fast empty-default prod secrets · scoped `404` anti-enumeration lookups · owner-only household RBAC w/ single-use email-bound invites · `stripe.Webhook.construct_event` (`400` fail-closed) · atomic `create_user_account()` / `delete_user_account()` · single hash-pinned `requirements.txt` · CI (`.github/workflows/ci.yml`): ephemeral `openssl` secrets, `pip-audit`, Ruff, `mypy`, Bandit, Pytest, `npm audit`, ESLint, `tsc`, Vitest, `next build`, `gitleaks`.
 
 ## Screenshots
 ![Clearline Desktop Landing](docs/audit-screenshots/desktop-home.png)

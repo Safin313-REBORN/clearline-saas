@@ -2,29 +2,40 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-29
+
+### Removed
+- Removed `reportlab` and `pillow` completely — eliminates `CVE-2026-137940` and all `--ignore-vuln` flags (`pip-audit -r requirements.txt` passes with **0 vulnerabilities**).
+- Consolidated to a single hash-pinned `backend/requirements.txt` (removed redundant `backend/requirements.lock`).
+
+### Added
+- Zero-dependency pure-Python PDF 1.4 Warranty Claim Packet generator (`backend/app/pdf_generator.py`) with Helvetica typography, structured metadata tables, SHA-256 receipt verification block, and native JPEG `/DCTDecode` XObject embedding.
+- Pure-Python image/PDF validation (`struct` + `zlib`) in `backend/app/security.py`: PNG `IHDR`/`IEND` CRC32 & dimension checks, JPEG SOI/EOI & SOF0–SOF3 dimension checks, and PDF `%%EOF` trailer validation.
+- Extracted `create_user_account()` and `get_user_by_email()` into `backend/app/services/account.py` with `IntegrityError` → HTTP 409 handling for concurrent duplicate signups, `normalize_email()` in `security.py`, and `SESSION_HINT_KEY` + `applySession()` in `frontend/src/lib/`.
+
+### Security
+- Generated ephemeral runtime `JWT_SECRET` / `CRON_SECRET` via `openssl rand -hex 32` in CI (zero hardcoded secret literals).
+- Removed literal fallback defaults for `JWT_SECRET` and `CRON_SECRET` in `backend/app/config.py` (default `""`; fail-fast validation in production).
+- Excluded `POST /api/v1/internal/run-alerts` from public OpenAPI schema (`include_in_schema=False`).
+- Added `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` to root `.env.example`; switched `docker-compose.yml` `api` to `env_file: .env` and removed misleading runtime `NEXT_PUBLIC_*` env vars from `web`.
+
 ## [1.0.2] - 2026-12-29
 
 ### Security
-- Enforced strict tenant-scoped `404` lookup (`get_scoped_record`) across all by-id `GET`/`PATCH`/`DELETE`/`receipt`/`claim-pdf` routes in `subscriptions.py`, `warranties.py`, and `documents.py` (prevents cross-user UUID enumeration).
-- Added `POST /api/v1/household/invites/accept` with single-use, expiring, email-bound SHA-256 hashed invite tokens, plus strict owner-only household RBAC checks.
-- Upgraded `billing.py` webhook verification to `stripe.Webhook.construct_event` returning `HTTP 400` when `STRIPE_WEBHOOK_SECRET` is unset or signature fails.
-- Switched `alerts.py` cron auth directly to `secrets.compare_digest` (rejecting empty secret) and replaced full-table `User` load + N+1 lookups with SQL `JOIN`s and batched `AlertLog` idempotency lookup.
-- Hardened `services/account.py` (`delete_user_account`) to commit user/cascade deletion in a single atomic DB transaction before removing external S3/local receipt objects.
-
-### Changed
-- Verified every PyPI version in `/tmp/cl-verify` and every npm package version on registry; added `"engines": { "node": ">=22" }` and exact pins across `frontend/package.json`.
-- Extracted `check_auth_rate_limits()` in `app/security.py`, extended `useRecordList.ts` with pagination/reset helpers, and added `backend/tests/test_config_parity.py` verifying frontend/backend constant parity (`PASSWORD_MIN`, `PASSWORD_MAX`, `FREE_PLAN_ITEM_LIMIT`).
-- Added CI `requirements.txt` ↔ `requirements.lock` drift check, ephemeral CI-only env var labeling, and documented `CVE-2026-137940` (`pillow==13.0.0`, no upstream fix on PyPI yet).
+- Enforced strict tenant-scoped `404` lookup (`get_scoped_record`) across all by-id routes in `subscriptions.py`, `warranties.py`, and `documents.py`.
+- Added `POST /api/v1/household/invites/accept` with single-use, expiring, email-bound SHA-256 invite tokens and owner-only household RBAC.
+- Upgraded `billing.py` webhook verification to `stripe.Webhook.construct_event` (`400` fail-closed); switched `alerts.py` cron auth to `secrets.compare_digest` with batched SQL JOIN queries.
+- Hardened `delete_user_account()` for atomic cascade delete prior to external receipt removal; added `backend/tests/test_config_parity.py`.
 
 ## [1.0.1] - 2026-12-29
 
 ### Added
-- Standalone Next.js `output: "standalone"` Dockerfile, fail-fast `docker-compose.yml` (`:?` secrets, `127.0.0.1:5432`, Alembic-only schema authority), hash-locked `requirements.lock`, and Vitest frontend tests (`urgency.test.tsx`, `billing-gate.test.tsx`).
+- Standalone Next.js `output: "standalone"` Dockerfile, fail-fast `docker-compose.yml`, and Vitest frontend tests (`urgency.test.tsx`, `billing-gate.test.tsx`).
 
 ### Security
-- Added fail-fast production validator in `app/config.py` rejecting weak/placeholder `JWT_SECRET`/`CRON_SECRET`, strict CSRF `Origin`/`Referer` check in `app/sessions.py` (403 on missing/untrusted), and removed plaintext demo passwords from `seed.sql` and `README.md`.
+- Added production weak/placeholder secret validator in `config.py`, strict CSRF `Origin`/`Referer` check in `sessions.py`, and removed plaintext demo passwords from `seed.sql` and `README.md`.
 
 ## [1.0.0] - 2026-12-29
 
 ### Added
-- Initial Clearline release: Next.js 15 App Router frontend + FastAPI / async SQLAlchemy 2.0 / PostgreSQL 16 backend, interactive obligation ledger, leakage calculator, durable receipt storage (`receipt_blobs` / S3), ReportLab Claim PDF export, ZIP archive export, daily alert cron, standalone legal/SEO routes, `database/schema.sql`, and CI pipeline (`gitleaks`, Ruff, `mypy`, Bandit, Pytest, ESLint, `tsc`, `next build`).
+- Initial Clearline release: Next.js 15 App Router frontend + FastAPI / async SQLAlchemy 2.0 / PostgreSQL 16 backend, interactive ledger, leakage calculator, durable receipt storage (`receipt_blobs` / S3), Claim PDF & ZIP exports, daily alert cron, legal/SEO routes, `database/schema.sql`, and CI pipeline.

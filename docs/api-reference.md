@@ -1,4 +1,4 @@
-# Clearline API Reference (`v1.0.0`)
+# Clearline API Reference (`v1.0.3`)
 
 - **Production:** `https://clearline-api.onrender.com` · **Local:** `http://127.0.0.1:8000` (`/docs` disabled in prod)
 - **Schema revision:** `0002_receipts_and_index_cleanup`
@@ -20,13 +20,13 @@
 | Dashboard | `GET /api/v1/dashboard/summary` | Bearer | KPIs, 14d timeline, 6-month cashflow, plan cap |
 | Subscriptions | `GET,POST /api/v1/subscriptions` · `GET,PATCH,DELETE /api/v1/subscriptions/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
 | Warranties | `GET,POST /api/v1/warranties` · `GET,PATCH,DELETE /api/v1/warranties/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
-| Receipts/PDF | `POST,GET /api/v1/warranties/{id}/receipt` · `GET /api/v1/warranties/{id}/claim-pdf` | Bearer | Magic bytes + Pillow cap (`25 MP`), durable `s3`/`db`, ReportLab `%PDF-` |
+| Receipts/PDF | `POST,GET /api/v1/warranties/{id}/receipt` · `GET /api/v1/warranties/{id}/claim-pdf` | Bearer | Pure-Python CRC32/SOF/`%%EOF` (`25 MP`), durable `s3`/`db`, stdlib PDF 1.4 |
 | Documents | `GET,POST /api/v1/documents` · `GET,PATCH,DELETE /api/v1/documents/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
 | Household | `GET /api/v1/household` · `POST /api/v1/household/invites` · `POST /api/v1/household/invites/accept` · `DELETE /api/v1/household/members/{id}` | Bearer | Owner-only mutations, single-use email-bound SHA-256 7d invite hash |
 | Export | `GET /api/v1/export/archive` | Bearer | Streaming ZIP (`vault.json`, CSVs, receipts) |
 | Billing | `GET /api/v1/billing/status` · `POST /api/v1/billing/{checkout-session,portal-session}` | Bearer | Stripe or sandbox fallback; no client `plan_tier` |
 | Billing | `POST /api/v1/billing/webhook` | `Stripe-Signature` | Idempotent `checkout.session.completed` & `subscription.deleted` |
-| Alerts | `GET /api/v1/alerts/logs` · `POST /api/v1/internal/run-alerts` | Bearer / `X-Cron-Secret` | Resend/sandbox dispatch, unique `idempotency_key` |
+| Alerts | `GET /api/v1/alerts/logs` · `POST /api/v1/internal/run-alerts` *(hidden from OpenAPI)* | Bearer / `X-Cron-Secret` | Resend/sandbox dispatch, unique `idempotency_key` |
 
 ## Database ERD (All FKs Indexed w/ Explicit `ON DELETE`)
 ```mermaid

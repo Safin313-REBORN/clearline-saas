@@ -225,7 +225,18 @@ async def get_claim_pdf(
     rate_limiter.check(f"claim_pdf:user:{current_user.id}", 15, 60)
     record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
 
-    pdf_bytes = build_claim_pdf_bytes(record, current_user)
+    receipt_bytes: bytes | None = None
+    if record.receipt_storage_key:
+        loaded = await get_receipt(
+            db=db,
+            warranty_id=record.id,
+            storage_key=record.receipt_storage_key,
+            fallback_mime=record.receipt_mime_type,
+        )
+        if loaded is not None:
+            receipt_bytes = loaded[0]
+
+    pdf_bytes = build_claim_pdf_bytes(record, current_user, receipt_bytes=receipt_bytes)
     safe_ref = str(record.id).split("-")[0]
     return Response(
         content=pdf_bytes,

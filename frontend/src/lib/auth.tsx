@@ -2,9 +2,8 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiFetch, setAccessToken, silentRefresh } from "@/lib/api";
+import { SESSION_HINT_KEY } from "@/lib/constants";
 import type { ApiUser, AuthTokenResponse } from "@/types/api";
-
-const SESSION_HINT_KEY = "clearline_has_session";
 
 function setSessionHint(active: boolean) {
   if (typeof window === "undefined") return;
@@ -45,10 +44,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const applySession = useCallback((data: AuthTokenResponse): ApiUser => {
+    setAccessToken(data.access_token);
+    setSessionHint(true);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
   useEffect(() => {
     let active = true;
     const path = typeof window !== "undefined" ? window.location.pathname : "/";
-    // Only attempt silent refresh when a session hint exists or user directly opens /app
     if (path === "/" || !hasSessionHint()) {
       setIsLoading(false);
       return;
@@ -70,18 +75,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await apiFetch<AuthTokenResponse>("/api/v1/auth/login", {
-      method: "POST",
-      skipAuth: true,
-      skipRefresh: true,
-      body: JSON.stringify({ email, password }),
-    });
-    setAccessToken(data.access_token);
-    setSessionHint(true);
-    setUser(data.user);
-    return data.user;
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const data = await apiFetch<AuthTokenResponse>("/api/v1/auth/login", {
+        method: "POST",
+        skipAuth: true,
+        skipRefresh: true,
+        body: JSON.stringify({ email, password }),
+      });
+      return applySession(data);
+    },
+    [applySession]
+  );
 
   const register = useCallback(
     async (payload: { email: string; password: string; full_name: string; currency?: string }) => {
@@ -91,12 +96,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         skipRefresh: true,
         body: JSON.stringify({ currency: "USD", ...payload }),
       });
-      setAccessToken(data.access_token);
-      setSessionHint(true);
-      setUser(data.user);
-      return data.user;
+      return applySession(data);
     },
-    []
+    [applySession]
   );
 
   const logout = useCallback(async () => {

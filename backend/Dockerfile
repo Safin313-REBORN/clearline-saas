@@ -8,8 +8,8 @@ WORKDIR /app
 
 RUN groupadd --system clearline && useradd --system --gid clearline --home-dir /app clearline
 
-COPY requirements.lock requirements.txt ./
-RUN pip install --upgrade pip && pip install --require-hashes -r requirements.lock
+COPY requirements.txt ./
+RUN pip install --upgrade pip && pip install --require-hashes -r requirements.txt
 
 COPY alembic.ini ./
 COPY alembic ./alembic

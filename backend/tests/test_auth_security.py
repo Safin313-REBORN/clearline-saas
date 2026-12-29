@@ -94,3 +94,33 @@ async def test_auth_rate_limiting(client: AsyncClient, monkeypatch):
     )
     assert limited.status_code == 429
     assert "retry-after" in limited.headers
+
+
+async def test_concurrent_duplicate_register_maps_integrity_error_to_409(
+    client: AsyncClient, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from app.database import get_session_factory
+    from app.services.account import create_user_account
+
+    first = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "race@example.com", "password": "StrongPassword123!", "full_name": "First"},
+    )
+    assert first.status_code == 201
+
+    # Bypass pre-check and invoke create_user_account directly to simulate a concurrent insert race
+    async with get_session_factory()() as db:
+        try:
+            await create_user_account(
+                db,
+                email="RACE@example.com",
+                password="StrongPassword123!",
+                full_name="Second",
+                currency="USD",
+            )
+            raise AssertionError("Expected HTTP 409 EMAIL_EXISTS on IntegrityError")
+        except HTTPException as exc:
+            assert exc.status_code == 409
+            assert exc.detail["code"] == "EMAIL_EXISTS"

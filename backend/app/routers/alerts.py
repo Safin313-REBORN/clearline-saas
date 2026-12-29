@@ -57,7 +57,11 @@ async def _dispatch_email(to_email: str, subject: str, body: str) -> str:
         return "failed_network"
 
 
-@router.post("/api/v1/internal/run-alerts", response_model=RunAlertsResponse)
+@router.post(
+    "/api/v1/internal/run-alerts",
+    response_model=RunAlertsResponse,
+    include_in_schema=False,
+)
 async def run_alerts_cron(
     x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
     db: AsyncSession = Depends(get_db),

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.database import get_db
 from app.deps import get_client_ip, get_current_user
-from app.models import Household, HouseholdMember, RefreshToken, User
+from app.models import RefreshToken, User
 from app.schemas import (
     AuthTokenResponse,
     LoginRequest,
@@ -17,11 +17,11 @@ from app.schemas import (
 )
 from app.security import (
     check_auth_rate_limits,
-    hash_password,
     hash_token,
+    normalize_email,
     verify_password,
 )
-from app.services.account import delete_user_account
+from app.services.account import create_user_account, delete_user_account, get_user_by_email
 from app.sessions import assert_trusted_origin, clear_refresh_cookie, issue_session_tokens
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
@@ -35,39 +35,23 @@ async def register(
     db: AsyncSession = Depends(get_db),
 ):
     client_ip = get_client_ip(request)
-    normalized_email = payload.email.strip().lower()
+    normalized_email = normalize_email(payload.email)
     check_auth_rate_limits("register", client_ip, normalized_email)
 
-    existing = await db.execute(select(User).where(User.email == normalized_email))
-    if existing.scalar_one_or_none() is not None:
+    # Intentional 409 conflict UX vs email-enumeration tradeoff, mitigated by IP + account rate limits.
+    if await get_user_by_email(db, normalized_email) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "EMAIL_EXISTS", "message": "An account with this email already exists."},
         )
 
-    user = User(
+    user = await create_user_account(
+        db,
         email=normalized_email,
-        password_hash=hash_password(payload.password),
-        full_name=payload.full_name.strip(),
-        currency=payload.currency.upper(),
-        plan_tier="free",
+        password=payload.password,
+        full_name=payload.full_name,
+        currency=payload.currency,
     )
-    db.add(user)
-    await db.flush()
-
-    household = Household(name=f"{user.full_name}'s Vault", owner_id=user.id)
-    db.add(household)
-    await db.flush()
-    db.add(
-        HouseholdMember(
-            household_id=household.id,
-            user_id=user.id,
-            email=user.email,
-            role="owner",
-        )
-    )
-    await db.flush()
-
     return await issue_session_tokens(db, user, request, response)
 
 
@@ -79,11 +63,10 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     client_ip = get_client_ip(request)
-    normalized_email = payload.email.strip().lower()
+    normalized_email = normalize_email(payload.email)
     check_auth_rate_limits("login", client_ip, normalized_email)
 
-    result = await db.execute(select(User).where(User.email == normalized_email))
-    user = result.scalar_one_or_none()
+    user = await get_user_by_email(db, normalized_email)
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

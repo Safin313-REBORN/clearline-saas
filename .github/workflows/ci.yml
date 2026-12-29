@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend:
-    name: Backend (Lint, Migrations & Pytest)
+    name: Backend (Lint, Audit, Migrations & Pytest)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -47,16 +47,25 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
-      - name: Install dependencies
+      - name: Install dependencies (hash-verified runtime lock)
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt
+          pip install --require-hashes -r requirements.lock
+          pip install -r requirements-dev.txt
+
+      - name: Dependency vulnerability scan (pip-audit)
+        # CVE-2026-137940 affects pillow==13.0.0 (latest PyPI release) with no upstream fix yet;
+        # mitigated in app/security.py via MAX_IMAGE_PIXELS=25M, 8192px cap, and img.verify().
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Lint with Ruff
         run: ruff check app tests
 
       - name: Typecheck with mypy
         run: mypy app
+
+      - name: Static security scan (Bandit)
+        run: bandit -r app -q
 
       - name: Run Alembic migrations
         run: alembic upgrade head
@@ -65,7 +74,7 @@ jobs:
         run: pytest -v
 
   frontend:
-    name: Frontend (Lint, Typecheck & Build)
+    name: Frontend (Audit, Lint, Typecheck, Tests & Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -86,11 +95,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Production dependency vulnerability audit
+        run: npm audit --omit=dev
+
       - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Unit & component tests (Vitest)
+        run: npm test
 
       - name: Build
         run: npm run build

@@ -1,71 +1,43 @@
 # Clearline — Personal & Household Obligation Ledger
 
-Clearline is an institutional-grade B2C SaaS web application for protecting personal and household recurring subscriptions, free-trial deadlines, product warranties/receipts, and critical document renewals—built without bank-credential linking.
+Clearline is an institutional-grade B2C SaaS web app for protecting subscriptions, free-trial deadlines, product warranties/receipts, and critical document renewals—with **zero bank credentials**.
 
-## Live Demo & Reviewer Access
-
-| Resource | URL / Credentials |
-| --- | --- |
-| **Live Web App** | [https://clearline-saas-blush.vercel.app](https://clearline-saas-blush.vercel.app) |
-| **Live API (`/ready`)** | [https://clearline-api.onrender.com/ready](https://clearline-api.onrender.com/ready) |
-| **Demo Email** | `demo@clearline.example` |
-| **Demo Password** | `ClearlineDemo2026!` |
-
-> The pre-seeded demo account is on the **Household** plan so reviewers can test adding, editing, and exporting records without hitting the Free Starter 5-item cap. Register a new account at `/register` to verify the server-side 5-item Free plan limit.
+## Live Demo
+- **Web App:** https://clearline-saas-blush.vercel.app
+- **API Readiness:** https://clearline-api.onrender.com/ready
+- **Demo Account:** `demo@clearline.example` *(Household tier; password supplied in the reviewer submission form — never stored in plaintext in the repo. Register at `/register` to test the Free 5-item cap.)*
 
 ## Target Users
-- **Individuals & freelancers** eliminating forgotten SaaS renewals, post-promo price jumps, and auto-converting free trials.
-- **Households & families** sharing one encrypted vault for appliances, electronics warranties, insurance policies, leases, and passport renewal buffers.
-- **Privacy-conscious buyers** who want clear deadline enforcement and full data portability with **zero Plaid/bank logins**.
+- **Individuals & freelancers** stopping silent SaaS renewals and auto-converting free trials.
+- **Households** sharing warranties, receipts, leases, insurance policies, and passport buffers.
 
-## Differentiating Features
-1. **Renewal Tracking:** Unified subscription ledger (monthly, quarterly, yearly) with exact annualized run-rate KPIs, 6-month Recharts cashflow projections, and one-click cancellation state updates.
-2. **Trial Cutoff Alerts:** Dedicated `trial` billing cycle tracking with `trial_end_date` prioritization that surfaces urgent cutoffs at the top of the Action Required timeline.
-3. **Receipt Upload:** Drag-and-drop PNG/JPEG/PDF proof-of-purchase uploads validated by magic bytes and Pillow pixel/dimension caps (`25 MP`, `8192 px`, `10 MB` max), stored durably in PostgreSQL `receipt_blobs` or S3/Cloudflare R2.
-4. **Claim PDF Storage & Compilation:** 1-click ReportLab Warranty Claim Packet PDF export combining serial numbers, purchase dates, merchant references, notes, and stored receipt metadata.
-5. **Automated Alert Scheduling:** Idempotent cron endpoint (`POST /api/v1/internal/run-alerts`, protected by constant-time `X-Cron-Secret`) paired with `.github/workflows/daily-alerts.yml` (daily `08:00 UTC` schedule) and Resend email dispatch / sandbox logging.
+## 5 Differentiating Features
+1. **Renewal Tracking:** Monthly/quarterly/yearly subscription ledger, annualized KPIs, and 6-month cashflow projection.
+2. **Trial Cutoff Alerts:** `trial_end_date` prioritization surfacing urgent cutoffs at the top of the dashboard timeline.
+3. **Receipt Upload:** PNG/JPEG/PDF uploads validated by magic bytes and Pillow pixel/dimension caps (`25 MP`, `8192 px`, `10 MB` max) in durable `receipt_blobs` or S3/R2.
+4. **Claim PDF Storage & Export:** 1-click ReportLab Warranty Claim Packet PDFs (`%PDF-`) plus full ZIP/JSON/CSV archive export.
+5. **Automated Alert Scheduling:** Constant-time `X-Cron-Secret` endpoint (`POST /api/v1/internal/run-alerts`) driven daily by `.github/workflows/daily-alerts.yml` with Resend/sandbox logging and idempotency keys.
 
-## Additional Capabilities
-- Household workspace governance with member invitations and role-based scoping.
-- Complete self-service data portability (`GET /api/v1/export/archive` streaming `vault.json`, CSV tables, and stored receipts inside a ZIP).
-- Stripe Checkout, Customer Portal, and HMAC-verified idempotent webhook handling (test/sandbox-ready).
-- Full security hardening: Argon2id auth, rotating `HttpOnly`/`Secure` refresh cookies with reuse revocation, CSRF `Origin`/`Referer` enforcement, strict Pydantic `extra="forbid"` schemas, and sliding-window rate limits.
-- Public SEO & legal routes (`/privacy`, `/terms`, `/security`, `/register`, `robots.txt`, `sitemap.xml`, `opengraph-image`).
+## Security Highlights
+Argon2id auth · rotating `HttpOnly`/`Secure` refresh cookies with reuse revocation · strict production CSRF `Origin`/`Referer` enforcement (`403` if missing/untrusted) · fail-fast prod secret validator · owner-only household RBAC · `extra="forbid"` Pydantic DTOs · Stripe HMAC webhook verification · hash-locked `requirements.lock` · `gitleaks`, `pip-audit`, `bandit`, `npm audit`.
 
 ## Screenshots
-
-### Desktop Landing (`/`)
 ![Clearline Desktop Landing](docs/audit-screenshots/desktop-home.png)
+![Clearline Desktop Vault Dashboard](docs/audit-screenshots/desktop-app.png)
 
-### Desktop Vault Dashboard (`/app`)
-![Clearline Desktop Dashboard](docs/audit-screenshots/desktop-app.png)
-
-### Mobile Views (`390px`)
-| Marketing Landing | Vault Dashboard |
+| Mobile Landing (`390px`) | Mobile Dashboard (`390px`) |
 | --- | --- |
-| ![Clearline Mobile Landing](docs/audit-screenshots/mobile-home.png) | ![Clearline Mobile Dashboard](docs/audit-screenshots/mobile-app.png) |
+| ![Mobile Landing](docs/audit-screenshots/mobile-home.png) | ![Mobile Dashboard](docs/audit-screenshots/mobile-app.png) |
 
-## Repository Layout
-- `frontend/` *(packaged as `Next.js Web/` in submission ZIP)* — Next.js 15 App Router, TypeScript, Tailwind CSS v3.4, Zod v4, TanStack Query, Recharts, Lucide
-- `backend/` *(packaged as `FastAPI API/` in submission ZIP)* — FastAPI (Python 3.12), async SQLAlchemy 2.0, `asyncpg`, Alembic, Pydantic v2, Argon2id, PyJWT, ReportLab, Pillow, `boto3`, `redis`, Stripe SDK
-- `database/` — Standalone PostgreSQL `schema.sql` and `seed.sql`
-- `docs/` — [API Reference & ERD](docs/api-reference.md), [SQAT & Security Report](docs/SQAT_SECURITY_REPORT.md), [Full Audit Dossier](docs/FULL_SOFTWARE_AUDIT_DOSSIER.md)
-- `e2e/` — Playwright full-stack SQAT scripts
-- `docker-compose.yml` & `render.yaml` — Docker and Render Blueprint deployment configs
-- `.github/workflows/` — Automated CI (`ci.yml`) and daily alert scheduler (`daily-alerts.yml`)
+## Package Layout & Docs
+- `Next.js Web/` (`frontend/` in git) · `FastAPI API/` (`backend/` in git) · `database/` (`schema.sql`, dev-only `seed.sql`) · `docs/api-reference.md` · `e2e/` · `.github/workflows/` · `docker-compose.yml` · `render.yaml`
+- Setup guide: [HowToSetup.md](HowToSetup.md) · Architecture: [CLAUDE.md](CLAUDE.md) · API & ERD: [docs/api-reference.md](docs/api-reference.md) · Changelog: [CHANGELOG.md](CHANGELOG.md)
 
-## Quick Start
-See [HowToSetup.md](HowToSetup.md) for full Ubuntu VPS and Docker instructions, or launch immediately with Docker:
+## Quick Start (Docker)
 ```bash
-cp .env.example .env
+cp .env.example .env   # set POSTGRES_PASSWORD, JWT_SECRET, CRON_SECRET
 docker compose up --build
 ```
 
-## Verification & Quality
-- **Backend:** `.venv/bin/ruff check app tests`, `.venv/bin/mypy app`, `.venv/bin/pytest -v` (16/16 passing on real PostgreSQL)
-- **Frontend:** `npm run typecheck`, `npm run lint`, `npm run build`
-- **CI:** Ruff, `mypy`, Alembic migrations, Pytest (Postgres 16), Next.js lint/typecheck/build, and `gitleaks` secret scan
-- **Accessibility & Performance:** 0 WCAG 2.2 AA violations via `@axe-core/playwright`; Lighthouse `/` scores — Performance `91`, Accessibility `100`, Best Practices `100`, SEO `100`.
-
 ## Licence
-Licensed as a single-product commercial software package. See [LICENSE-NOTE.md](LICENSE-NOTE.md) for full ownership, modification, and non-redistribution terms.
+Single-product commercial buyer licence — see [LICENSE-NOTE.md](LICENSE-NOTE.md).

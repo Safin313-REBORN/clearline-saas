@@ -1,33 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React from "react";
 import { Plus, Search, Pencil } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormFields";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/StatePrimitives";
+import { useRecordList } from "@/hooks/useRecordList";
 import { useAppUI } from "@/lib/app-ui";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { daysUntil, formatDaysLabel, formatShortDate, getUrgencyTier } from "@/lib/date";
-import type { ApiDocument, Paginated } from "@/types/api";
+import type { ApiDocument } from "@/types/api";
 
 export default function DocumentsPage() {
   const { openCreateDrawer, openEditDocument } = useAppUI();
-  const [search, setSearch] = useState("");
-  const [docType, setDocType] = useState("all");
-
-  const qs = new URLSearchParams({ limit: "100" });
-  if (search.trim()) qs.set("search", search.trim());
-  if (docType !== "all") qs.set("doc_type", docType);
-
-  const query = useQuery({
-    queryKey: ["documents", search, docType],
-    queryFn: () => apiFetch<Paginated<ApiDocument>>(`/api/v1/documents?${qs.toString()}`),
+  const {
+    search,
+    setSearch,
+    filterValue: docType,
+    setFilterValue: setDocType,
+    query,
+    items,
+  } = useRecordList<ApiDocument>({
+    queryKey: "documents",
+    endpoint: "/api/v1/documents",
+    filterParamName: "doc_type",
   });
-
-  const items = query.data?.items ?? [];
 
   return (
     <div className="space-y-6 min-w-0">

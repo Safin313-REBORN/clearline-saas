@@ -1,8 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_WEAK_SECRET_MARKERS = ("replace-with", "change-me", "placeholder", "dev-insecure", "dev-cron")
 
 
 def normalize_async_database_url(url: str) -> str:
@@ -66,6 +68,22 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_db_url(cls, value: str) -> str:
         return normalize_async_database_url(value)
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> "Settings":
+        if self.ENV.lower() == "production":
+            for field_name in ("JWT_SECRET", "CRON_SECRET"):
+                secret = (getattr(self, field_name) or "").strip()
+                lowered = secret.lower()
+                if (
+                    not secret
+                    or len(secret) < 32
+                    or any(marker in lowered for marker in _WEAK_SECRET_MARKERS)
+                ):
+                    raise ValueError(
+                        f"{field_name} must be at least 32 characters and must not use placeholder values when ENV=production."
+                    )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

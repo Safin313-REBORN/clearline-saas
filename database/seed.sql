@@ -1,15 +1,15 @@
--- Clearline SaaS — Demo Seed Data
--- Run AFTER database/schema.sql:
+-- Clearline SaaS — Development-Only Demo Seed Data
+-- NEVER load this file automatically in production.
+-- Run manually on a local/staging DB AFTER database/schema.sql:
 --   psql "$DATABASE_URL" -f database/seed.sql
 --
--- Demo Login Credentials:
---   Email:    demo@clearline.example
---   Password: ClearlineDemo2026!
---   Plan:     household (allows unrestricted demo record creation)
+-- Demo account email: demo@clearline.example (plan_tier: household).
+-- Use the demo password provided via the reviewer submission form or set a
+-- fresh Argon2id hash locally before deploying to any shared environment.
 
 BEGIN;
 
--- 1. Demo User (Argon2id hash of "ClearlineDemo2026!", t=3, m=65536, p=4)
+-- 1. Demo User (Argon2id hash; t=3, m=65536, p=4)
 INSERT INTO users (
     id, email, password_hash, full_name, currency, plan_tier,
     stripe_customer_id, stripe_subscription_id, email_verified, created_at

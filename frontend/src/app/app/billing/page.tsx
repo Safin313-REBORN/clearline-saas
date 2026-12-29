@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ErrorBanner } from "@/components/ui/StatePrimitives";
 import { useAuth } from "@/lib/auth";
 import { useAppUI } from "@/lib/app-ui";
+import { FREE_PLAN_ITEM_LIMIT } from "@/lib/constants";
 import { ApiError, apiFetch, downloadVaultArchive } from "@/lib/api";
 import type { BillingSessionResponse, BillingStatusResponse, DashboardSummary } from "@/types/api";
 
@@ -74,7 +75,7 @@ export default function BillingExportPage() {
 
   const tier = statusQuery.data?.plan_tier ?? user?.plan_tier ?? "free";
   const count = summaryQuery.data?.counts.total ?? 0;
-  const freeLimit = statusQuery.data?.free_plan_limit ?? 5;
+  const freeLimit = statusQuery.data?.free_plan_limit ?? FREE_PLAN_ITEM_LIMIT;
   const stripeReady = Boolean(statusQuery.data?.stripe_configured);
 
   return (

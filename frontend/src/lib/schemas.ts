@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/constants";
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -8,7 +9,10 @@ export const loginSchema = z.object({
 export const registerSchema = z.object({
   full_name: z.string().trim().min(1, "Full name is required.").max(160),
   email: z.string().trim().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must be at least 8 characters.").max(128),
+  password: z
+    .string()
+    .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters.`)
+    .max(PASSWORD_MAX),
   currency: z.string().trim().length(3).default("USD"),
 });
 

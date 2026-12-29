@@ -1,28 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React from "react";
 import { Plus, Search, FileDown, Paperclip, Pencil } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormFields";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/StatePrimitives";
+import { useRecordList } from "@/hooks/useRecordList";
 import { useAppUI } from "@/lib/app-ui";
-import { ApiError, apiFetch, downloadClaimPdf } from "@/lib/api";
+import { ApiError, downloadClaimPdf } from "@/lib/api";
 import { daysUntil, formatCurrency, formatDaysLabel, formatShortDate, getUrgencyTier } from "@/lib/date";
-import type { ApiWarranty, Paginated } from "@/types/api";
+import type { ApiWarranty } from "@/types/api";
 
 export default function WarrantiesPage() {
   const { openCreateDrawer, openEditWarranty, pushToast } = useAppUI();
-  const [search, setSearch] = useState("");
-
-  const qs = new URLSearchParams({ limit: "100" });
-  if (search.trim()) qs.set("search", search.trim());
-
-  const query = useQuery({
-    queryKey: ["warranties", search],
-    queryFn: () => apiFetch<Paginated<ApiWarranty>>(`/api/v1/warranties?${qs.toString()}`),
+  const { search, setSearch, query, items, total } = useRecordList<ApiWarranty>({
+    queryKey: "warranties",
+    endpoint: "/api/v1/warranties",
   });
 
   async function handleDownloadPdf(id: string) {
@@ -33,8 +28,6 @@ export default function WarrantiesPage() {
       pushToast("PDF download failed", err instanceof ApiError ? err.message : "Error", "danger");
     }
   }
-
-  const items = query.data?.items ?? [];
 
   return (
     <div className="space-y-6 min-w-0">
@@ -71,7 +64,7 @@ export default function WarrantiesPage() {
               className="pl-8 h-8 text-[13px]"
             />
           </div>
-          <span className="tabular-mono text-[12px] text-ink-muted">{query.data?.total ?? 0} records</span>
+          <span className="tabular-mono text-[12px] text-ink-muted">{total} records</span>
         </CardHeader>
 
         {query.isLoading ? (

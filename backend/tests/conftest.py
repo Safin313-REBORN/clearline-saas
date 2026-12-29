@@ -2,8 +2,11 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import AsyncGenerator
+import time
+from collections.abc import AsyncGenerator, Callable
+from datetime import UTC, datetime, timedelta
 
+import jwt
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -110,3 +113,34 @@ async def register_and_auth(
     assert resp.status_code == 201, resp.text
     data = resp.json()
     return data, data["access_token"]
+
+
+@pytest.fixture
+def make_token() -> Callable[..., str]:
+    """Factory fixture producing valid, expired, or tampered JWT access tokens."""
+
+    def _build(
+        user_id: str,
+        *,
+        expired: bool = False,
+        tamper: bool = False,
+    ) -> str:
+        settings = get_settings()
+        if expired:
+            exp_ts = int((datetime.now(UTC) - timedelta(minutes=30)).timestamp())
+            iat_ts = exp_ts - 900
+        else:
+            iat_ts = int(time.time())
+            exp_ts = iat_ts + 900
+        secret = (
+            "wrong-attacker-secret-key-32bytes-minimum"
+            if tamper
+            else settings.JWT_SECRET
+        )
+        return jwt.encode(
+            {"sub": user_id, "type": "access", "iat": iat_ts, "exp": exp_ts},
+            secret,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+    return _build

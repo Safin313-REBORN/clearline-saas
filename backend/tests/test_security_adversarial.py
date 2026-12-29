@@ -4,13 +4,14 @@ import hmac
 import json
 import time
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
-import jwt
+import pytest
 from httpx import AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.database import get_session_factory
 from app.models import ReceiptBlob, User
 from app.security import rate_limiter
@@ -99,27 +100,20 @@ async def test_idor_blocked_across_all_resources(client: AsyncClient):
         assert res.status_code in (403, 404), f"IDOR leak on {method} {path}: {res.status_code}"
 
 
-async def test_expired_and_tampered_jwt_and_refresh_family_revocation(client: AsyncClient, monkeypatch):
+async def test_expired_and_tampered_jwt_and_refresh_family_revocation(
+    client: AsyncClient, monkeypatch, make_token
+):
     data, _ = await register_and_auth(client, email="tokenabuse@example.com")
     user_id = data["user"]["id"]
     settings = get_settings()
 
     # 1. Expired JWT rejected (401)
-    past = int((datetime.now(UTC) - timedelta(minutes=30)).timestamp())
-    expired_token = jwt.encode(
-        {"sub": user_id, "type": "access", "iat": past - 900, "exp": past},
-        settings.JWT_SECRET,
-        algorithm=settings.JWT_ALGORITHM,
-    )
+    expired_token = make_token(user_id, expired=True)
     res_exp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"})
     assert res_exp.status_code == 401
 
     # 2. Tampered JWT signature rejected (401)
-    tampered_token = jwt.encode(
-        {"sub": user_id, "type": "access", "iat": int(time.time()), "exp": int(time.time()) + 900},
-        "wrong-attacker-secret-key-32bytes-minimum",
-        algorithm=settings.JWT_ALGORITHM,
-    )
+    tampered_token = make_token(user_id, tamper=True)
     res_tamp = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tampered_token}"})
     assert res_tamp.status_code == 401
 
@@ -346,9 +340,18 @@ async def test_csrf_origin_check_and_endpoint_rate_limits(client: AsyncClient, m
     refresh_cookie = client.cookies.get("clearline_refresh")
     assert refresh_cookie
 
-    # Production Origin mismatch MUST return 403 on /refresh and /logout
+    # Production missing Origin+Referer MUST return 403 on /refresh and /logout
     monkeypatch.setattr(settings, "ENV", "production")
     monkeypatch.setattr(settings, "CORS_ORIGINS", "https://clearline.example")
+    missing_refresh = await client.post("/api/v1/auth/refresh")
+    assert missing_refresh.status_code == 403
+    assert missing_refresh.json()["detail"]["code"] == "CSRF_ORIGIN_MISMATCH"
+
+    missing_logout = await client.post("/api/v1/auth/logout")
+    assert missing_logout.status_code == 403
+    assert missing_logout.json()["detail"]["code"] == "CSRF_ORIGIN_MISMATCH"
+
+    # Production Origin mismatch MUST return 403 on /refresh and /logout
     bad_refresh = await client.post(
         "/api/v1/auth/refresh",
         headers={"Origin": "https://evil-attacker.example"},
@@ -370,6 +373,20 @@ async def test_csrf_origin_check_and_endpoint_rate_limits(client: AsyncClient, m
     )
     assert ok_refresh.status_code == 200
     monkeypatch.setattr(settings, "ENV", "test")
+
+    # Production validator MUST reject weak or placeholder JWT/CRON secrets
+    with pytest.raises(ValidationError):
+        Settings(
+            ENV="production",
+            JWT_SECRET="replace-with-openssl-rand-hex-32-placeholder",
+            CRON_SECRET="a" * 40,
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            ENV="production",
+            JWT_SECRET="a" * 40,
+            CRON_SECRET="short",
+        )
 
     # Rate limit checks: claim-pdf (15/min), export/archive (5/min), household/invites (10/hr)
     today = date.today()

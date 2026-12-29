@@ -55,6 +55,17 @@ async def get_household(
     )
 
 
+async def _get_owned_household(db: AsyncSession, user: User) -> Household:
+    """Return the household owned by the user; enforces owner-only mutation RBAC."""
+    household = await _get_or_create_household(db, user)
+    if household.owner_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "OWNER_REQUIRED", "message": "Only the vault owner can manage members."},
+        )
+    return household
+
+
 @router.post("/invites", response_model=HouseholdMemberResponse, status_code=status.HTTP_201_CREATED)
 async def invite_member(
     payload: HouseholdInviteRequest,
@@ -62,7 +73,7 @@ async def invite_member(
     db: AsyncSession = Depends(get_db),
 ):
     rate_limiter.check(f"household_invite:user:{current_user.id}", 10, 3600)
-    household = await _get_or_create_household(db, current_user)
+    household = await _get_owned_household(db, current_user)
     email = payload.email.strip().lower()
 
     existing = await db.execute(
@@ -96,7 +107,7 @@ async def remove_member(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    household = await _get_or_create_household(db, current_user)
+    household = await _get_owned_household(db, current_user)
     result = await db.execute(
         select(HouseholdMember).where(
             HouseholdMember.id == member_id, HouseholdMember.household_id == household.id

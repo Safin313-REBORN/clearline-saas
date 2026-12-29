@@ -10,6 +10,7 @@ import { FieldError, FieldLabel, Input } from "@/components/ui/FormFields";
 import { ErrorBanner } from "@/components/ui/StatePrimitives";
 import { useAuth } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/constants";
 import { loginSchema, registerSchema } from "@/lib/schemas";
 import { cn } from "@/lib/cn";
 
@@ -191,7 +192,13 @@ export function AuthScreen({ defaultMode = "login" }: { defaultMode?: "login" | 
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === "register" ? "Minimum 8 characters" : "Enter your password"}
+                  placeholder={
+                    mode === "register"
+                      ? `Minimum ${PASSWORD_MIN} characters`
+                      : "Enter your password"
+                  }
+                  minLength={mode === "register" ? PASSWORD_MIN : undefined}
+                  maxLength={PASSWORD_MAX}
                   error={Boolean(fieldErrors.password)}
                 />
                 <FieldError message={fieldErrors.password} />

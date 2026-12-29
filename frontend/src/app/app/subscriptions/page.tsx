@@ -1,31 +1,33 @@
 "use client";
 
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Pencil } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormFields";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/StatePrimitives";
+import { useRecordList } from "@/hooks/useRecordList";
 import { useAppUI } from "@/lib/app-ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import { daysUntil, formatCurrency, formatDaysLabel, formatShortDate, getUrgencyTier } from "@/lib/date";
-import type { ApiSubscription, Paginated } from "@/types/api";
+import type { ApiSubscription } from "@/types/api";
 
 export default function SubscriptionsPage() {
   const queryClient = useQueryClient();
   const { openCreateDrawer, openEditSubscription, pushToast } = useAppUI();
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-
-  const qs = new URLSearchParams({ limit: "100" });
-  if (search.trim()) qs.set("search", search.trim());
-  if (statusFilter !== "all") qs.set("status", statusFilter);
-
-  const query = useQuery({
-    queryKey: ["subscriptions", search, statusFilter],
-    queryFn: () => apiFetch<Paginated<ApiSubscription>>(`/api/v1/subscriptions?${qs.toString()}`),
+  const {
+    search,
+    setSearch,
+    filterValue: statusFilter,
+    setFilterValue: setStatusFilter,
+    query,
+    items,
+  } = useRecordList<ApiSubscription>({
+    queryKey: "subscriptions",
+    endpoint: "/api/v1/subscriptions",
+    filterParamName: "status",
   });
 
   const cancelMut = useMutation({
@@ -42,8 +44,6 @@ export default function SubscriptionsPage() {
       pushToast("Marked canceled", undefined, "success");
     },
   });
-
-  const items = query.data?.items ?? [];
 
   return (
     <div className="space-y-6 min-w-0">

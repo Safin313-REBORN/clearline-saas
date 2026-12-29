@@ -7,7 +7,7 @@
 - **Bearer JWT:** `Authorization: Bearer <token>` (HS256, 15m TTL, memory-only in browser).
 - **Refresh Cookie:** `clearline_refresh` (`HttpOnly`, `Secure`, `Path=/api/v1/auth`, SHA-256 hashed in `refresh_tokens`, replay revokes entire user session family).
 - **CSRF (`app/sessions.py`):** In `ENV=production`, `/auth/refresh` and `/auth/logout` require a valid `Origin` or `Referer` matching `CORS_ORIGINS` (`HTTP 403` if missing or untrusted).
-- **Webhooks / Cron:** `Stripe-Signature` HMAC-SHA256 (300s window, `stripe_events` dedupe); `X-Cron-Secret` constant-time match.
+- **Webhooks / Cron:** `stripe.Webhook.construct_event` (`Stripe-Signature`, `400` if unset/invalid, `stripe_events` dedupe); `secrets.compare_digest` on `X-Cron-Secret`.
 - **Rate Limits:** Auth `25/60s`, Upload `20/60s`, Claim PDF `15/60s`, Archive Export `5/60s`, Household Invites `10/3600s` (Redis when `REDIS_URL` set, else in-memory).
 
 ## Endpoints
@@ -18,11 +18,11 @@
 | Auth | `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` | Cookie + Origin | Rotation, reuse revocation, strict CSRF |
 | Auth | `GET /api/v1/auth/me`, `DELETE /api/v1/auth/me` | Bearer | Profile / `delete_user_account()` cascade + receipt wipe |
 | Dashboard | `GET /api/v1/dashboard/summary` | Bearer | KPIs, 14d timeline, 6-month cashflow, plan cap |
-| Subscriptions | `GET,POST /api/v1/subscriptions` · `GET,PATCH,DELETE /api/v1/subscriptions/{id}` | Bearer | Paginated, RBAC, Free 5-item cap (`402`) |
-| Warranties | `GET,POST /api/v1/warranties` · `GET,PATCH,DELETE /api/v1/warranties/{id}` | Bearer | Paginated, RBAC, Free 5-item cap (`402`) |
+| Subscriptions | `GET,POST /api/v1/subscriptions` · `GET,PATCH,DELETE /api/v1/subscriptions/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
+| Warranties | `GET,POST /api/v1/warranties` · `GET,PATCH,DELETE /api/v1/warranties/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
 | Receipts/PDF | `POST,GET /api/v1/warranties/{id}/receipt` · `GET /api/v1/warranties/{id}/claim-pdf` | Bearer | Magic bytes + Pillow cap (`25 MP`), durable `s3`/`db`, ReportLab `%PDF-` |
-| Documents | `GET,POST /api/v1/documents` · `GET,PATCH,DELETE /api/v1/documents/{id}` | Bearer | Paginated, RBAC, Free 5-item cap (`402`) |
-| Household | `GET /api/v1/household` · `POST /api/v1/household/invites` · `DELETE /api/v1/household/members/{id}` | Bearer | Owner-only mutations, SHA-256 7-day invite hash |
+| Documents | `GET,POST /api/v1/documents` · `GET,PATCH,DELETE /api/v1/documents/{id}` | Bearer | Paginated, scoped `404`, Free 5-item cap (`402`) |
+| Household | `GET /api/v1/household` · `POST /api/v1/household/invites` · `POST /api/v1/household/invites/accept` · `DELETE /api/v1/household/members/{id}` | Bearer | Owner-only mutations, single-use email-bound SHA-256 7d invite hash |
 | Export | `GET /api/v1/export/archive` | Bearer | Streaming ZIP (`vault.json`, CSVs, receipts) |
 | Billing | `GET /api/v1/billing/status` · `POST /api/v1/billing/{checkout-session,portal-session}` | Bearer | Stripe or sandbox fallback; no client `plan_tier` |
 | Billing | `POST /api/v1/billing/webhook` | `Stripe-Signature` | Idempotent `checkout.session.completed` & `subscription.deleted` |

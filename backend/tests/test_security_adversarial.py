@@ -82,7 +82,7 @@ async def test_idor_blocked_across_all_resources(client: AsyncClient):
     assert doc.status_code == 201
     doc_id = doc.json()["id"]
 
-    # Every single cross-account access attempt must be blocked (403/404, never 200).
+    # Every single cross-account access attempt must return strictly 404 (no UUID leak).
     for method, path, kwargs in [
         ("GET", f"/api/v1/subscriptions/{sub_id}", {}),
         ("PATCH", f"/api/v1/subscriptions/{sub_id}", {"json": {"vendor_name": "Hacked"}}),
@@ -97,7 +97,72 @@ async def test_idor_blocked_across_all_resources(client: AsyncClient):
         ("DELETE", f"/api/v1/documents/{doc_id}", {}),
     ]:
         res = await client.request(method, path, headers=hb, **kwargs)
-        assert res.status_code in (403, 404), f"IDOR leak on {method} {path}: {res.status_code}"
+        assert res.status_code == 404, f"Expected 404 on cross-user {method} {path}, got {res.status_code}"
+
+
+async def test_household_owner_rbac_and_single_use_email_bound_invite(client: AsyncClient):
+    _, token_owner = await register_and_auth(client, email="hh_owner@example.com", full_name="Owner")
+    _, token_partner = await register_and_auth(client, email="partner@example.com", full_name="Partner")
+    _, token_stranger = await register_and_auth(client, email="stranger@example.com", full_name="Stranger")
+    ho = {"Authorization": f"Bearer {token_owner}"}
+    hp = {"Authorization": f"Bearer {token_partner}"}
+    hs = {"Authorization": f"Bearer {token_stranger}"}
+
+    hh = await client.get("/api/v1/household", headers=ho)
+    assert hh.status_code == 200
+    hh_id = hh.json()["id"]
+
+    # Non-owner cannot invite into owner's household
+    denied_inv = await client.post(
+        "/api/v1/household/invites",
+        headers=hs,
+        json={"email": "evil@example.com", "role": "member", "household_id": hh_id},
+    )
+    assert denied_inv.status_code == 403
+
+    # Owner creates invite bound to partner@example.com
+    inv = await client.post(
+        "/api/v1/household/invites",
+        headers=ho,
+        json={"email": "partner@example.com", "role": "member"},
+    )
+    assert inv.status_code == 201
+    member_id = inv.json()["id"]
+    raw_token = inv.json()["invite_token"]
+    assert raw_token and "invite_token_hash" not in inv.json()
+
+    # Stranger with different email cannot accept partner's invite (403)
+    wrong_email = await client.post(
+        "/api/v1/household/invites/accept",
+        headers=hs,
+        json={"token": raw_token},
+    )
+    assert wrong_email.status_code == 403
+
+    # Partner accepts invite successfully once (200)
+    accepted = await client.post(
+        "/api/v1/household/invites/accept",
+        headers=hp,
+        json={"token": raw_token},
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["user_id"] is not None
+
+    # Replay of single-use invite token fails (404)
+    replayed = await client.post(
+        "/api/v1/household/invites/accept",
+        headers=hp,
+        json={"token": raw_token},
+    )
+    assert replayed.status_code == 404
+
+    # Non-owner member cannot remove members from owner's household (403)
+    non_owner_rm = await client.delete(f"/api/v1/household/members/{member_id}", headers=hp)
+    assert non_owner_rm.status_code == 403
+
+    # Owner can remove non-owner member (204)
+    owner_rm = await client.delete(f"/api/v1/household/members/{member_id}", headers=ho)
+    assert owner_rm.status_code == 204
 
 
 async def test_expired_and_tampered_jwt_and_refresh_family_revocation(

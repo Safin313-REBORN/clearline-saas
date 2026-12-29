@@ -15,7 +15,12 @@ from app.schemas import (
     RegisterRequest,
     UserResponse,
 )
-from app.security import hash_password, hash_token, rate_limiter, verify_password
+from app.security import (
+    check_auth_rate_limits,
+    hash_password,
+    hash_token,
+    verify_password,
+)
 from app.services.account import delete_user_account
 from app.sessions import assert_trusted_origin, clear_refresh_cookie, issue_session_tokens
 
@@ -29,19 +34,9 @@ async def register(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
-    settings = get_settings()
     client_ip = get_client_ip(request)
-    rate_limiter.check(
-        f"auth:register:ip:{client_ip}",
-        settings.RATE_LIMIT_AUTH_MAX,
-        settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
-    )
     normalized_email = payload.email.strip().lower()
-    rate_limiter.check(
-        f"auth:register:acct:{normalized_email}",
-        settings.RATE_LIMIT_AUTH_MAX,
-        settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
-    )
+    check_auth_rate_limits("register", client_ip, normalized_email)
 
     existing = await db.execute(select(User).where(User.email == normalized_email))
     if existing.scalar_one_or_none() is not None:
@@ -83,19 +78,9 @@ async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
-    settings = get_settings()
     client_ip = get_client_ip(request)
     normalized_email = payload.email.strip().lower()
-    rate_limiter.check(
-        f"auth:login:ip:{client_ip}",
-        settings.RATE_LIMIT_AUTH_MAX,
-        settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
-    )
-    rate_limiter.check(
-        f"auth:login:acct:{normalized_email}",
-        settings.RATE_LIMIT_AUTH_MAX,
-        settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
-    )
+    check_auth_rate_limits("login", client_ip, normalized_email)
 
     result = await db.execute(select(User).where(User.email == normalized_email))
     user = result.scalar_one_or_none()
@@ -117,11 +102,7 @@ async def refresh_session(
 ):
     assert_trusted_origin(request)
     settings = get_settings()
-    rate_limiter.check(
-        f"auth:refresh:ip:{get_client_ip(request)}",
-        settings.RATE_LIMIT_AUTH_MAX * 2,
-        settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
-    )
+    check_auth_rate_limits("refresh", get_client_ip(request), multiplier=2)
 
     raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
     if not raw_cookie:

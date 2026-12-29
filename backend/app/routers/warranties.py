@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.database import get_db
 from app.deps import (
-    assert_record_access,
     enforce_plan_item_limit,
     get_client_ip,
     get_current_user,
+    get_scoped_record,
     get_user_household_ids,
     scope_filter,
 )
@@ -107,11 +107,7 @@ async def get_warranty(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
     return WarrantyResponse.model_validate(record)
 
 
@@ -122,11 +118,7 @@ async def update_warranty(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
 
     updates = payload.model_dump(exclude_unset=True)
     if "currency" in updates and updates["currency"]:
@@ -145,12 +137,7 @@ async def delete_warranty(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
-
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
     await delete_receipt(db, record.id, record.receipt_storage_key)
 
     await db.delete(record)
@@ -177,11 +164,7 @@ async def upload_receipt(
         settings.RATE_LIMIT_UPLOAD_WINDOW_SECONDS,
     )
 
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
 
     # Read up to MAX_UPLOAD_BYTES + 1 to enforce cap without exhausting memory
     raw = await file.read(settings.MAX_UPLOAD_BYTES + 1)
@@ -211,11 +194,7 @@ async def download_receipt(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
     if not record.receipt_storage_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No receipt attached.")
 
@@ -244,11 +223,7 @@ async def get_claim_pdf(
     db: AsyncSession = Depends(get_db),
 ):
     rate_limiter.check(f"claim_pdf:user:{current_user.id}", 15, 60)
-    result = await db.execute(select(Warranty).where(Warranty.id == warranty_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Warranty, warranty_id, current_user, "Warranty not found.")
 
     pdf_bytes = build_claim_pdf_bytes(record, current_user)
     safe_ref = str(record.id).split("-")[0]

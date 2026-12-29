@@ -5,6 +5,9 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _WEAK_SECRET_MARKERS = ("replace-with", "change-me", "placeholder", "dev-insecure", "dev-cron")
+PASSWORD_MIN = 8
+PASSWORD_MAX = 128
+FREE_PLAN_ITEM_LIMIT = 5
 
 
 def normalize_async_database_url(url: str) -> str:
@@ -51,7 +54,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_UPLOAD_MAX: int = 20
     RATE_LIMIT_UPLOAD_WINDOW_SECONDS: int = 60
 
-    FREE_PLAN_ITEM_LIMIT: int = 5
+    FREE_PLAN_ITEM_LIMIT: int = FREE_PLAN_ITEM_LIMIT
+    PASSWORD_MIN: int = PASSWORD_MIN
+    PASSWORD_MAX: int = PASSWORD_MAX
 
     STRIPE_TEST_MODE: bool = True
     STRIPE_SECRET_KEY: str = ""

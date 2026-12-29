@@ -138,12 +138,8 @@ async def get_receipt(
     return target.read_bytes(), fallback_mime or "application/octet-stream"
 
 
-async def delete_receipt(
-    db: AsyncSession,
-    warranty_id: uuid.UUID,
-    storage_key: str | None,
-) -> None:
-    """Delete a stored receipt object across the active backend."""
+async def delete_external_receipt_object(storage_key: str | None) -> None:
+    """Delete an external receipt object (S3 or dev local disk) after DB commit."""
     if not storage_key:
         return
     settings = get_settings()
@@ -160,7 +156,6 @@ async def delete_receipt(
         return
 
     if backend == "db":
-        await db.execute(delete(ReceiptBlob).where(ReceiptBlob.warranty_id == warranty_id))
         return
 
     if settings.is_production:
@@ -168,3 +163,21 @@ async def delete_receipt(
     target = _local_upload_dir() / safe_key
     if target.exists():
         target.unlink(missing_ok=True)
+
+
+async def delete_receipt(
+    db: AsyncSession,
+    warranty_id: uuid.UUID,
+    storage_key: str | None,
+) -> None:
+    """Delete a stored receipt object across the active backend."""
+    if not storage_key:
+        return
+    settings = get_settings()
+    backend = settings.effective_storage_backend
+
+    if backend == "db":
+        await db.execute(delete(ReceiptBlob).where(ReceiptBlob.warranty_id == warranty_id))
+        return
+
+    await delete_external_receipt_object(storage_key)

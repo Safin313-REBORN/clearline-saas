@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import (
-    assert_record_access,
     enforce_plan_item_limit,
     get_current_user,
+    get_scoped_record,
     get_user_household_ids,
     scope_filter,
 )
@@ -104,11 +104,9 @@ async def get_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(
+        db, Subscription, subscription_id, current_user, "Subscription not found."
+    )
     return SubscriptionResponse.model_validate(record)
 
 
@@ -119,11 +117,9 @@ async def update_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(
+        db, Subscription, subscription_id, current_user, "Subscription not found."
+    )
 
     updates = payload.model_dump(exclude_unset=True)
     if "currency" in updates and updates["currency"]:
@@ -146,10 +142,8 @@ async def delete_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(
+        db, Subscription, subscription_id, current_user, "Subscription not found."
+    )
     await db.delete(record)
     await db.commit()

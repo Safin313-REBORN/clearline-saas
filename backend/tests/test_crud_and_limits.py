@@ -117,16 +117,16 @@ async def test_rbac_isolation_and_crud(client: AsyncClient):
     assert created.status_code == 201
     sub_id = created.json()["id"]
 
-    # Bob cannot see or mutate Alice's record
+    # Bob cannot see or mutate Alice's record (strictly 404 to prevent UUID enumeration)
     bob_list = await client.get("/api/v1/subscriptions", headers=hb)
     assert bob_list.status_code == 200
     assert bob_list.json()["total"] == 0
 
     bob_patch = await client.patch(f"/api/v1/subscriptions/{sub_id}", headers=hb, json={"status": "canceled"})
-    assert bob_patch.status_code == 403
+    assert bob_patch.status_code == 404
 
     bob_del = await client.delete(f"/api/v1/subscriptions/{sub_id}", headers=hb)
-    assert bob_del.status_code == 403
+    assert bob_del.status_code == 404
 
     # Alice updates and filters cleanly
     alice_patch = await client.patch(f"/api/v1/subscriptions/{sub_id}", headers=ha, json={"status": "canceled"})

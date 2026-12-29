@@ -17,10 +17,11 @@ def _sign_stripe(payload: bytes, secret: str) -> str:
     return f"t={ts},v1={sig}"
 
 
-async def test_stripe_webhook_signature_and_idempotency(client: AsyncClient):
+async def test_stripe_webhook_signature_and_idempotency(client: AsyncClient, monkeypatch):
     data, token = await register_and_auth(client, email="billing@example.com")
     user_id = data["user"]["id"]
-    secret = get_settings().STRIPE_WEBHOOK_SECRET
+    settings = get_settings()
+    secret = settings.STRIPE_WEBHOOK_SECRET
 
     event_payload = json.dumps(
         {
@@ -36,13 +37,23 @@ async def test_stripe_webhook_signature_and_idempotency(client: AsyncClient):
         }
     ).encode("utf-8")
 
-    # Invalid signature must be rejected
+    # Invalid signature must be rejected (400)
     bad = await client.post(
         "/api/v1/billing/webhook",
         content=event_payload,
         headers={"Stripe-Signature": "t=123,v1=deadbeef"},
     )
     assert bad.status_code == 400
+
+    # Missing webhook secret MUST also return 400 (fail closed)
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
+    unset = await client.post(
+        "/api/v1/billing/webhook",
+        content=event_payload,
+        headers={"Stripe-Signature": "t=123,v1=deadbeef"},
+    )
+    assert unset.status_code == 400
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", secret)
 
     # Valid signature upgrades user plan_tier
     sig = _sign_stripe(event_payload, secret)
@@ -86,7 +97,9 @@ async def test_internal_alerts_cron_secret_and_idempotency(client: AsyncClient):
         },
     )
 
-    # Unauthorized cron rejected
+    # Missing or wrong cron secret rejected (401)
+    missing = await client.post("/api/v1/internal/run-alerts")
+    assert missing.status_code == 401
     unauth = await client.post("/api/v1/internal/run-alerts", headers={"X-Cron-Secret": "wrong"})
     assert unauth.status_code == 401
 

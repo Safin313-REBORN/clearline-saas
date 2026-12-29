@@ -1,4 +1,6 @@
 import logging
+import secrets
+import uuid
 from datetime import date
 
 import httpx
@@ -12,7 +14,6 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import AlertLog, Document, Subscription, User, Warranty
 from app.schemas import AlertLogResponse, RunAlertsResponse
-from app.security import constant_time_equals
 
 logger = logging.getLogger("clearline.alerts")
 router = APIRouter(tags=["Alerts"])
@@ -62,69 +63,125 @@ async def run_alerts_cron(
     db: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
-    if not x_cron_secret or not constant_time_equals(x_cron_secret, settings.CRON_SECRET):
+    if (
+        not settings.CRON_SECRET
+        or not x_cron_secret
+        or not secrets.compare_digest(x_cron_secret.encode("utf-8"), settings.CRON_SECRET.encode("utf-8"))
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_CRON_SECRET", "message": "Unauthorized cron trigger."},
         )
 
     today = date.today()
-    users_res = await db.execute(select(User))
-    users = {u.id: u for u in users_res.scalars().all()}
+    # Batched JOIN queries (no full-table User load, no N+1 loops).
+    candidates: list[tuple[str, uuid.UUID, uuid.UUID, str, date, str, str]] = []
+
+    sub_rows = (
+        await db.execute(
+            select(
+                Subscription.id,
+                Subscription.owner_id,
+                Subscription.vendor_name,
+                Subscription.billing_cycle,
+                Subscription.next_billing_date,
+                Subscription.trial_end_date,
+                Subscription.alert_days_before,
+                User.email,
+            )
+            .join(User, Subscription.owner_id == User.id)
+            .where(Subscription.status == "active")
+        )
+    ).all()
+    for sub_id, owner_id, vendor, cycle, next_bill, trial_end, alert_days, email in sub_rows:
+        due = trial_end if cycle == "trial" and trial_end else next_bill
+        days_left = (due - today).days
+        if days_left in (alert_days or [30, 7, 1]):
+            idem_key = f"subscription:{sub_id}:{due.isoformat()}:{today.isoformat()}"
+            candidates.append(
+                ("subscription", sub_id, owner_id, email, due, f"{vendor} due in {days_left}d", idem_key)
+            )
+
+    war_rows = (
+        await db.execute(
+            select(
+                Warranty.id,
+                Warranty.owner_id,
+                Warranty.item_name,
+                Warranty.warranty_expiry_date,
+                User.email,
+            ).join(User, Warranty.owner_id == User.id)
+        )
+    ).all()
+    for war_id, owner_id, item_name, expiry_date, email in war_rows:
+        days_left = (expiry_date - today).days
+        if days_left in (30, 7, 1):
+            idem_key = f"warranty:{war_id}:{expiry_date.isoformat()}:{today.isoformat()}"
+            candidates.append(
+                ("warranty", war_id, owner_id, email, expiry_date, f"{item_name} warranty ends in {days_left}d", idem_key)
+            )
+
+    doc_rows = (
+        await db.execute(
+            select(
+                Document.id,
+                Document.owner_id,
+                Document.doc_title,
+                Document.expiry_date,
+                Document.alert_days_before,
+                User.email,
+            ).join(User, Document.owner_id == User.id)
+        )
+    ).all()
+    for doc_id, owner_id, doc_title, expiry_date, alert_days, email in doc_rows:
+        days_left = (expiry_date - today).days
+        if days_left in (alert_days or [30, 7, 1]):
+            idem_key = f"document:{doc_id}:{expiry_date.isoformat()}:{today.isoformat()}"
+            candidates.append(
+                ("document", doc_id, owner_id, email, expiry_date, f"{doc_title} expires in {days_left}d", idem_key)
+            )
+
+    if not candidates:
+        return RunAlertsResponse(date=today.isoformat(), dispatched=0, skipped_idempotent=0)
+
+    # Single batched idempotency lookup
+    all_keys = [c[6] for c in candidates]
+    existing_keys = set(
+        (
+            await db.execute(
+                select(AlertLog.idempotency_key).where(AlertLog.idempotency_key.in_(all_keys))
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     dispatched = 0
     skipped = 0
-
-    candidates: list[tuple[str, str, date, Subscription | Warranty | Document, str]] = []
-
-    subs = (await db.execute(select(Subscription).where(Subscription.status == "active"))).scalars().all()
-    for s in subs:
-        due = s.trial_end_date if s.billing_cycle == "trial" and s.trial_end_date else s.next_billing_date
-        days_left = (due - today).days
-        if days_left in (s.alert_days_before or [30, 7, 1]):
-            candidates.append(("subscription", str(s.id), due, s, f"{s.vendor_name} due in {days_left}d"))
-
-    wars = (await db.execute(select(Warranty))).scalars().all()
-    for w in wars:
-        days_left = (w.warranty_expiry_date - today).days
-        if days_left in (30, 7, 1):
-            candidates.append(
-                ("warranty", str(w.id), w.warranty_expiry_date, w, f"{w.item_name} warranty ends in {days_left}d")
-            )
-
-    docs = (await db.execute(select(Document))).scalars().all()
-    for d in docs:
-        days_left = (d.expiry_date - today).days
-        if days_left in (d.alert_days_before or [30, 7, 1]):
-            candidates.append(("document", str(d.id), d.expiry_date, d, f"{d.doc_title} expires in {days_left}d"))
-
-    for entity_type, entity_id_str, due_date, record, summary in candidates:
-        user = users.get(record.owner_id)
-        if user is None:
-            continue
-        idem_key = f"{entity_type}:{entity_id_str}:{due_date.isoformat()}:{today.isoformat()}"
-        exists = await db.execute(select(AlertLog.id).where(AlertLog.idempotency_key == idem_key))
-        if exists.scalar_one_or_none() is not None:
+    for entity_type, entity_id, owner_id, email, due_date, summary, idem_key in candidates:
+        if idem_key in existing_keys:
             skipped += 1
             continue
 
         delivery_status = await _dispatch_email(
-            to_email=user.email,
+            to_email=email,
             subject=f"[Clearline] {summary}",
             body=f"Reminder: {summary} (target date {due_date.isoformat()}).",
         )
-        log = AlertLog(
-            user_id=user.id,
-            entity_type=entity_type,
-            entity_id=record.id,
-            trigger_date=today,
-            channel="email",
-            status=delivery_status,
-            idempotency_key=idem_key,
+        db.add(
+            AlertLog(
+                user_id=owner_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                trigger_date=today,
+                channel="email",
+                status=delivery_status,
+                idempotency_key=idem_key,
+            )
         )
-        db.add(log)
         try:
             await db.commit()
+            existing_keys.add(idem_key)
             dispatched += 1
         except IntegrityError:
             await db.rollback()

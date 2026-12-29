@@ -51,21 +51,28 @@ def scope_filter(model, user_id: uuid.UUID, household_ids: list[uuid.UUID]):
     return model.owner_id == user_id
 
 
-async def assert_record_access(
+async def get_scoped_record(
     db: AsyncSession,
-    record,
+    model,
+    record_id: uuid.UUID,
     user: User,
-) -> None:
-    if record.owner_id == user.id:
-        return
-    if record.household_id is not None:
-        household_ids = await get_user_household_ids(db, user.id)
-        if record.household_id in household_ids:
-            return
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail={"code": "FORBIDDEN", "message": "You do not have access to this record."},
+    not_found_detail: str = "Record not found.",
+):
+    """Fetch a record strictly scoped to owner_id or verified household membership; 404 otherwise."""
+    household_ids = await get_user_household_ids(db, user.id)
+    result = await db.execute(
+        select(model).where(
+            model.id == record_id,
+            scope_filter(model, user.id, household_ids),
+        )
     )
+    record = result.scalar_one_or_none()
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=not_found_detail,
+        )
+    return record
 
 
 async def count_user_items(db: AsyncSession, user_id: uuid.UUID) -> int:

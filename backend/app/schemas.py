@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.config import PASSWORD_MAX, PASSWORD_MIN
+
 BillingCycle = Literal["monthly", "quarterly", "yearly", "trial"]
 SubscriptionStatus = Literal["active", "paused", "canceled"]
 DocumentType = Literal["passport", "insurance", "license", "lease", "domain", "other"]
@@ -27,7 +29,7 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=PASSWORD_MIN, max_length=PASSWORD_MAX)
     full_name: str = Field(min_length=1, max_length=160)
     currency: str = Field(default="USD", min_length=3, max_length=3)
 
@@ -293,6 +295,17 @@ class HouseholdInviteRequest(BaseModel):
 
     email: EmailStr
     role: Literal["member"] = "member"
+    household_id: uuid.UUID | None = None
+
+
+class HouseholdInviteCreatedResponse(HouseholdMemberResponse):
+    invite_token: str
+
+
+class HouseholdInviteAcceptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=16, max_length=256)
 
 
 # --- Alerts ---

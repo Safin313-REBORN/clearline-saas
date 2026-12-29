@@ -1,7 +1,3 @@
-import hashlib
-import hmac
-import json
-import time
 import uuid
 
 import stripe
@@ -21,30 +17,6 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1/billing", tags=["Billing"])
-
-
-def _verify_stripe_signature(payload: bytes, sig_header: str, secret: str, tolerance: int = 300) -> bool:
-    """Verify Stripe-Signature header using HMAC-SHA256 in constant time."""
-    if not sig_header or not secret:
-        return False
-    parts: dict[str, list[str]] = {}
-    for item in sig_header.split(","):
-        if "=" in item:
-            k, v = item.split("=", 1)
-            parts.setdefault(k.strip(), []).append(v.strip())
-    timestamps = parts.get("t")
-    signatures = parts.get("v1")
-    if not timestamps or not signatures:
-        return False
-    try:
-        ts = int(timestamps[0])
-    except ValueError:
-        return False
-    if abs(int(time.time()) - ts) > tolerance:
-        return False
-    signed_payload = f"{ts}.".encode() + payload
-    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
-    return any(hmac.compare_digest(expected, sig) for sig in signatures)
 
 
 @router.get("/status", response_model=BillingStatusResponse)
@@ -140,28 +112,30 @@ async def stripe_webhook(
     settings = get_settings()
     raw_body = await request.body()
 
-    if not settings.STRIPE_WEBHOOK_SECRET:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "WEBHOOK_NOT_CONFIGURED", "message": "STRIPE_WEBHOOK_SECRET is not set."},
-        )
-
-    if not _verify_stripe_signature(raw_body, stripe_signature or "", settings.STRIPE_WEBHOOK_SECRET):
+    if not settings.STRIPE_WEBHOOK_SECRET or not stripe_signature:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_SIGNATURE", "message": "Invalid Stripe webhook signature."},
+            detail={
+                "code": "INVALID_SIGNATURE",
+                "message": "Stripe webhook secret or signature header is missing.",
+            },
         )
 
     try:
-        event = json.loads(raw_body.decode("utf-8"))
-    except json.JSONDecodeError as exc:
+        event = stripe.Webhook.construct_event(
+            payload=raw_body,
+            sig_header=stripe_signature,
+            secret=settings.STRIPE_WEBHOOK_SECRET,
+        )
+    except (ValueError, stripe.SignatureVerificationError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_JSON", "message": "Malformed webhook payload."},
+            detail={"code": "INVALID_SIGNATURE", "message": "Invalid Stripe webhook signature."},
         ) from exc
 
-    event_id = str(event.get("id") or "")
-    event_type = str(event.get("type") or "")
+    event_dict = event.to_dict()
+    event_id = str(event_dict.get("id") or "")
+    event_type = str(event_dict.get("type") or "")
     if not event_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing event ID.")
 
@@ -170,7 +144,7 @@ async def stripe_webhook(
     if existing_evt.scalar_one_or_none() is not None:
         return WebhookResponse(received=True, duplicate=True)
 
-    obj = (event.get("data") or {}).get("object") or {}
+    obj = (event_dict.get("data") or {}).get("object") or {}
 
     if event_type == "checkout.session.completed":
         user_id_str = (obj.get("metadata") or {}).get("user_id") or obj.get("client_reference_id")

@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import (
-    assert_record_access,
     enforce_plan_item_limit,
     get_current_user,
+    get_scoped_record,
     get_user_household_ids,
     scope_filter,
 )
@@ -101,11 +101,7 @@ async def get_document(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Document, document_id, current_user, "Document not found.")
     return DocumentResponse.model_validate(record)
 
 
@@ -116,11 +112,7 @@ async def update_document(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Document, document_id, current_user, "Document not found.")
 
     updates = payload.model_dump(exclude_unset=True)
     if "alert_days_before" in updates and updates["alert_days_before"] is not None:
@@ -141,10 +133,6 @@ async def delete_document(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    record = result.scalar_one_or_none()
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
-    await assert_record_access(db, record, current_user)
+    record = await get_scoped_record(db, Document, document_id, current_user, "Document not found.")
     await db.delete(record)
     await db.commit()

@@ -8,6 +8,7 @@ import uuid
 import zlib
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
 import jwt
@@ -332,20 +333,26 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
+class AuthRateLimitScope(StrEnum):
+    REGISTER = "register"
+    LOGIN = "login"
+    REFRESH = "refresh"
+
+
 def check_auth_rate_limits(
-    scope: str, client_ip: str, email: str | None = None, *, multiplier: int = 1
+    scope: AuthRateLimitScope, client_ip: str, email: str | None = None, *, multiplier: int = 1
 ) -> None:
     """Apply consistent per-IP and optional per-account sliding-window auth rate limits."""
     settings = get_settings()
     max_requests = settings.RATE_LIMIT_AUTH_MAX * multiplier
     rate_limiter.check(
-        f"auth:{scope}:ip:{client_ip}",
+        f"auth:{scope.value}:ip:{client_ip}",
         max_requests,
         settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
     )
     if email:
         rate_limiter.check(
-            f"auth:{scope}:acct:{normalize_email(email)}",
+            f"auth:{scope.value}:acct:{normalize_email(email)}",
             max_requests,
             settings.RATE_LIMIT_AUTH_WINDOW_SECONDS,
         )

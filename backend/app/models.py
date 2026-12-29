@@ -108,7 +108,7 @@ class Subscription(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     billing_cycle: Mapped[str] = mapped_column(String(20), nullable=False, default="monthly")
     next_billing_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    trial_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    trial_end_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", index=True)
     cancel_url: Mapped[str | None] = mapped_column(String(500), nullable=True)

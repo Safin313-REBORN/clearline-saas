@@ -1,5 +1,5 @@
 -- Clearline SaaS — PostgreSQL 16+ Schema
--- Generated to match Alembic revision: 0002_receipts_and_index_cleanup
+-- Generated to match Alembic revision: 0003_index_trial_end_date
 -- Usage on an empty PostgreSQL database:
 --   psql "$DATABASE_URL" -f database/schema.sql
 
@@ -74,6 +74,7 @@ CREATE TABLE subscriptions (
 CREATE INDEX ix_subscriptions_owner_id ON subscriptions (owner_id);
 CREATE INDEX ix_subscriptions_household_id ON subscriptions (household_id);
 CREATE INDEX ix_subscriptions_next_billing_date ON subscriptions (next_billing_date);
+CREATE INDEX ix_subscriptions_trial_end_date ON subscriptions (trial_end_date);
 CREATE INDEX ix_subscriptions_status ON subscriptions (status);
 
 CREATE TABLE warranties (
@@ -182,6 +183,6 @@ CREATE TABLE alembic_version (
     version_num VARCHAR(32) NOT NULL,
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
-INSERT INTO alembic_version (version_num) VALUES ('0002_receipts_and_index_cleanup');
+INSERT INTO alembic_version (version_num) VALUES ('0003_index_trial_end_date');
 
 COMMIT;

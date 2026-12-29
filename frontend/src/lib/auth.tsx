@@ -44,12 +44,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const applySession = useCallback((data: AuthTokenResponse): ApiUser => {
-    setAccessToken(data.access_token);
-    setSessionHint(true);
-    setUser(data.user);
-    return data.user;
+  const syncSessionUser = useCallback((nextUser: ApiUser | null): ApiUser | null => {
+    setUser(nextUser);
+    setSessionHint(Boolean(nextUser));
+    return nextUser;
   }, []);
+
+  const applySession = useCallback(
+    (data: AuthTokenResponse): ApiUser => {
+      setAccessToken(data.access_token);
+      syncSessionUser(data.user);
+      return data.user;
+    },
+    [syncSessionUser]
+  );
 
   useEffect(() => {
     let active = true;
@@ -61,19 +69,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       const refreshed = await silentRefresh();
       if (!active) return;
-      if (refreshed?.user) {
-        setUser(refreshed.user);
-        setSessionHint(true);
-      } else {
-        setUser(null);
-        setSessionHint(false);
-      }
+      syncSessionUser(refreshed?.user ?? null);
       setIsLoading(false);
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [syncSessionUser]);
 
   const postAuth = useCallback(
     async <T extends AuthTokenResponse = AuthTokenResponse>(
@@ -119,14 +121,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     try {
       const me = await apiFetch<ApiUser>("/api/v1/auth/me");
-      setUser(me);
-      return me;
+      return syncSessionUser(me);
     } catch {
-      setUser(null);
-      setSessionHint(false);
-      return null;
+      return syncSessionUser(null);
     }
-  }, []);
+  }, [syncSessionUser]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, register, logout, refreshUser }}>

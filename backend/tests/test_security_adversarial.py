@@ -9,11 +9,21 @@ from datetime import date, timedelta
 import pytest
 from httpx import AsyncClient
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.config import Settings, get_settings
 from app.database import get_session_factory
-from app.models import ReceiptBlob, User
+from app.models import (
+    AlertLog,
+    Document,
+    Household,
+    HouseholdMember,
+    ReceiptBlob,
+    RefreshToken,
+    Subscription,
+    User,
+    Warranty,
+)
 from app.security import rate_limiter
 from tests.conftest import TEST_FIXTURE_PASSWORD, register_and_auth
 
@@ -157,6 +167,14 @@ async def test_household_owner_rbac_and_single_use_email_bound_invite(client: As
     )
     assert accepted.status_code == 200
     assert accepted.json()["user_id"] is not None
+
+    # Active non-owner household member still cannot invite into owner's household (403)
+    member_inv = await client.post(
+        "/api/v1/household/invites",
+        headers=hp,
+        json={"email": "another@example.com", "role": "member", "household_id": hh_id},
+    )
+    assert member_inv.status_code == 403
 
     # Replay of single-use invite token fails (404)
     replayed = await client.post(
@@ -515,3 +533,117 @@ async def test_csrf_origin_check_and_endpoint_rate_limits(client: AsyncClient, m
         json={"email": "member10@example.com", "role": "member"},
     )
     assert r_inv_limited.status_code == 429
+
+
+async def test_webhook_empty_secret_fail_closed_in_sandbox_and_zero_orphan_delete(
+    client: AsyncClient, monkeypatch
+):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "STRIPE_TEST_MODE", True)
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
+    fail_closed = await client.post(
+        "/api/v1/billing/webhook",
+        content=b'{"id":"evt_sandbox_empty","type":"checkout.session.completed","data":{"object":{}}}',
+        headers={"Stripe-Signature": "t=123,v1=deadbeef"},
+    )
+    assert fail_closed.status_code == 400
+    assert fail_closed.json()["detail"]["code"] == "INVALID_SIGNATURE"
+
+    data_a, token_a = await register_and_auth(client, email="orphan_a@example.com")
+    data_b, token_b = await register_and_auth(client, email="orphan_b@example.com")
+    user_a = uuid.UUID(data_a["user"]["id"])
+    user_b = uuid.UUID(data_b["user"]["id"])
+    ha = {"Authorization": f"Bearer {token_a}"}
+    hb = {"Authorization": f"Bearer {token_b}"}
+    today = date.today()
+
+    war_ids: dict[str, uuid.UUID] = {}
+    hh_ids: dict[str, uuid.UUID] = {}
+    for label, hdrs in [("a", ha), ("b", hb)]:
+        sub = await client.post(
+            "/api/v1/subscriptions",
+            headers=hdrs,
+            json={
+                "vendor_name": f"Sub-{label}",
+                "amount_cents": 1500,
+                "billing_cycle": "monthly",
+                "next_billing_date": (today + timedelta(days=7)).isoformat(),
+                "alert_days_before": [30, 7, 1],
+            },
+        )
+        assert sub.status_code == 201
+        war = await client.post(
+            "/api/v1/warranties",
+            headers=hdrs,
+            json={
+                "item_name": f"Item-{label}",
+                "serial_number": f"SN-{label}",
+                "purchase_date": today.isoformat(),
+                "purchase_price_cents": 20000,
+                "warranty_expiry_date": (today + timedelta(days=365)).isoformat(),
+            },
+        )
+        assert war.status_code == 201
+        war_id = war.json()["id"]
+        war_ids[label] = uuid.UUID(war_id)
+        up = await client.post(
+            f"/api/v1/warranties/{war_id}/receipt",
+            headers=hdrs,
+            files={"file": (f"r-{label}.png", VALID_PNG, "image/png")},
+        )
+        assert up.status_code == 200
+        doc = await client.post(
+            "/api/v1/documents",
+            headers=hdrs,
+            json={
+                "doc_title": f"Doc-{label}",
+                "doc_type": "passport",
+                "expiry_date": (today + timedelta(days=60)).isoformat(),
+            },
+        )
+        assert doc.status_code == 201
+        hh = await client.get("/api/v1/household", headers=hdrs)
+        assert hh.status_code == 200
+        hh_ids[label] = uuid.UUID(hh.json()["id"])
+        inv = await client.post(
+            "/api/v1/household/invites",
+            headers=hdrs,
+            json={"email": f"guest_{label}@example.com", "role": "member"},
+        )
+        assert inv.status_code == 201
+
+    cron = await client.post(
+        "/api/v1/internal/run-alerts", headers={"X-Cron-Secret": settings.CRON_SECRET}
+    )
+    assert cron.status_code == 200
+    assert cron.json()["dispatched"] == 2
+
+    deleted = await client.delete("/api/v1/auth/me", headers=ha)
+    assert deleted.status_code == 204
+
+    async with get_session_factory()() as db:
+        for model, col, val in [
+            (Subscription, Subscription.owner_id, user_a),
+            (Warranty, Warranty.owner_id, user_a),
+            (ReceiptBlob, ReceiptBlob.warranty_id, war_ids["a"]),
+            (Document, Document.owner_id, user_a),
+            (RefreshToken, RefreshToken.user_id, user_a),
+            (AlertLog, AlertLog.user_id, user_a),
+            (Household, Household.owner_id, user_a),
+            (HouseholdMember, HouseholdMember.household_id, hh_ids["a"]),
+        ]:
+            count_a = await db.scalar(select(func.count()).select_from(model).where(col == val))
+            assert count_a == 0, f"Orphan rows left for User A in {model.__tablename__}: {count_a}"
+
+        for model, col, val in [
+            (Subscription, Subscription.owner_id, user_b),
+            (Warranty, Warranty.owner_id, user_b),
+            (ReceiptBlob, ReceiptBlob.warranty_id, war_ids["b"]),
+            (Document, Document.owner_id, user_b),
+            (RefreshToken, RefreshToken.user_id, user_b),
+            (AlertLog, AlertLog.user_id, user_b),
+            (Household, Household.owner_id, user_b),
+            (HouseholdMember, HouseholdMember.household_id, hh_ids["b"]),
+        ]:
+            count_b = await db.scalar(select(func.count()).select_from(model).where(col == val))
+            assert (count_b or 0) >= 1, f"User B data unexpectedly removed in {model.__tablename__}"

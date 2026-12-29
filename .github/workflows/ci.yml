@@ -58,7 +58,9 @@ jobs:
           pip install --require-hashes -r requirements-dev.txt
 
       - name: Dependency vulnerability scan (pip-audit — zero ignores)
-        run: pip-audit -r requirements.txt
+        run: |
+          pip-audit -r requirements.txt
+          pip-audit -r requirements-dev.txt
 
       - name: Lint with Ruff
         run: ruff check app tests

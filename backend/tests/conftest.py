@@ -1,4 +1,5 @@
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,7 @@ _PG_SERVER = None
 _PG_TMPDIR = None
 _UPLOAD_TMPDIR = None
 
-TEST_FIXTURE_PASSWORD = "FixtureTestPassword99!"
+TEST_FIXTURE_PASSWORD = f"TestFixture-{secrets.token_urlsafe(12)}!"
 
 
 def _ensure_postgres_url() -> str:

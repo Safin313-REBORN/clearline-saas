@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,13 @@ def get_client_ip(request: Request) -> str:
     if forwarded:
         return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def get_refresh_cookie(
+    request: Request,
+    clearline_refresh: str | None = Cookie(default=None),
+) -> str | None:
+    return clearline_refresh or request.cookies.get(get_settings().REFRESH_COOKIE_NAME)
 
 
 async def get_current_user(

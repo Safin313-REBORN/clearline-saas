@@ -24,13 +24,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-clearline}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-clearline_saas}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET is required}
+      ENV: ${ENV:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      STRIPE_TEST_MODE: ${STRIPE_TEST_MODE:-true}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-db}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-alerts@clearline.example}
     ports:
       - "8000:8000"
     healthcheck:

@@ -1,9 +1,8 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.database import get_db
-from app.deps import get_client_ip, get_current_user
+from app.deps import get_client_ip, get_current_user, get_refresh_cookie
 from app.models import User
 from app.schemas import (
     AuthTokenResponse,
@@ -13,6 +12,7 @@ from app.schemas import (
     UserResponse,
 )
 from app.security import (
+    AuthRateLimitScope,
     check_auth_rate_limits,
     normalize_email,
     verify_password,
@@ -38,7 +38,7 @@ async def register(
 ):
     client_ip = get_client_ip(request)
     normalized_email = normalize_email(payload.email)
-    check_auth_rate_limits("register", client_ip, normalized_email)
+    check_auth_rate_limits(AuthRateLimitScope.REGISTER, client_ip, normalized_email)
 
     # Intentional 409 conflict UX vs email-enumeration tradeoff, mitigated by IP + account rate limits.
     if await get_user_by_email(db, normalized_email) is not None:
@@ -69,7 +69,7 @@ async def login(
 ):
     client_ip = get_client_ip(request)
     normalized_email = normalize_email(payload.email)
-    check_auth_rate_limits("login", client_ip, normalized_email)
+    check_auth_rate_limits(AuthRateLimitScope.LOGIN, client_ip, normalized_email)
 
     user = await get_user_by_email(db, normalized_email)
     if user is None or not verify_password(payload.password, user.password_hash):
@@ -86,14 +86,12 @@ async def refresh_session(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    clearline_refresh: str | None = Cookie(default=None),
+    raw_refresh: str | None = Depends(get_refresh_cookie),
 ):
     assert_trusted_origin(request)
-    settings = get_settings()
-    check_auth_rate_limits("refresh", get_client_ip(request), multiplier=2)
+    check_auth_rate_limits(AuthRateLimitScope.REFRESH, get_client_ip(request), multiplier=2)
 
-    raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
-    return await rotate_refresh_session(db, request, response, raw_cookie)
+    return await rotate_refresh_session(db, request, response, raw_refresh)
 
 
 @router.post("/logout", response_model=LogoutResponse)
@@ -101,12 +99,10 @@ async def logout(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    clearline_refresh: str | None = Cookie(default=None),
+    raw_refresh: str | None = Depends(get_refresh_cookie),
 ):
     assert_trusted_origin(request)
-    settings = get_settings()
-    raw_cookie = clearline_refresh or request.cookies.get(settings.REFRESH_COOKIE_NAME)
-    await revoke_refresh_token(db, raw_cookie)
+    await revoke_refresh_token(db, raw_refresh)
     clear_refresh_cookie(response)
     return LogoutResponse(status="logged_out")
 

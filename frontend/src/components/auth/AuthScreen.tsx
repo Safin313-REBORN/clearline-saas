@@ -58,32 +58,30 @@ export function AuthScreen({ defaultMode = "login" }: { defaultMode?: "login" | 
     setFieldErrors({});
     setFormError(null);
 
-    if (mode === "login") {
-      const parsed = loginSchema.safeParse({ email, password });
-      if (!parsed.success) {
-        setFieldErrors(mapZodIssues(parsed.error.issues));
-        return;
-      }
-      await runSubmit(
-        async () => {
-          await login(parsed.data.email, parsed.data.password);
-        },
-        "Unable to sign in right now."
-      );
-      return;
-    }
+    const isLogin = mode === "login";
+    const schema = isLogin ? loginSchema : registerSchema;
+    const payload = isLogin ? { email, password } : { full_name: fullName, email, password };
+    const fallbackMessage = isLogin
+      ? "Unable to sign in right now."
+      : "Unable to create account right now.";
 
-    const parsed = registerSchema.safeParse({ full_name: fullName, email, password });
+    const parsed = schema.safeParse(payload);
     if (!parsed.success) {
       setFieldErrors(mapZodIssues(parsed.error.issues));
       return;
     }
-    await runSubmit(
-      async () => {
-        await register(parsed.data);
-      },
-      "Unable to create account right now."
-    );
+
+    await runSubmit(async () => {
+      if ("full_name" in parsed.data && typeof parsed.data.full_name === "string") {
+        await register({
+          email: parsed.data.email,
+          password: parsed.data.password,
+          full_name: parsed.data.full_name,
+        });
+      } else {
+        await login(parsed.data.email, parsed.data.password);
+      }
+    }, fallbackMessage);
   }
 
   return (

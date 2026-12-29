@@ -1,7 +1,7 @@
-# Clearline API Reference (`v1.0.3`)
+# Clearline API Reference (`v1.0.5`)
 
 - **Production:** `https://clearline-api.onrender.com` · **Local:** `http://127.0.0.1:8000` (`/docs` disabled in prod)
-- **Schema revision:** `0002_receipts_and_index_cleanup`
+- **Schema revision:** `0003_index_trial_end_date` · **Full ERD:** [erd.md](erd.md) · **Runbook:** [deployment.md](deployment.md)
 
 ## Auth & Security Controls
 - **Bearer JWT:** `Authorization: Bearer <token>` (HS256, 15m TTL, memory-only in browser).
@@ -56,6 +56,4 @@ erDiagram
 ```
 
 ## Deployment Notes
-- **Render (`render.yaml`):** Runs `alembic upgrade head && uvicorn app.main:app`; `STORAGE_BACKEND=auto` defaults to `receipt_blobs` (`db`).
-- **Vercel (`frontend/`):** Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SITE_URL`.
-- **Docker (`docker-compose.yml`):** Fails fast on missing secrets; Postgres bound to `127.0.0.1:5432`; Alembic manages schema.
+See [deployment.md](deployment.md) for Render, Vercel, Docker Compose, and GitHub Actions daily alert cron setup.

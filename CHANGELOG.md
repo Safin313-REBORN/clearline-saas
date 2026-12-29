@@ -2,6 +2,22 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.5] - 2026-12-30
+
+### Added
+- Indexed `subscriptions.trial_end_date` via Alembic migration `0003_index_trial_end_date` and mirrored in `database/schema.sql`.
+- Added automated PostgreSQL schema-parity test (`backend/tests/test_schema_parity.py`) verifying `database/schema.sql` matches `alembic upgrade head` across all tables, columns, constraints, and indexes.
+- Added standalone `docs/erd.md` and `docs/deployment.md`, plus Security & Schema Verification Summary table in `CLAUDE.md`.
+- Added adversarial tests for active non-owner household member invite rejection (`403`), fail-closed empty `STRIPE_WEBHOOK_SECRET` in sandbox mode (`400`), and zero-orphan cascade deletion across all 8 user-dependent tables.
+
+### Changed
+- Replaced `DATABASE_URL` password token in `.env.example` with `<POSTGRES_PASSWORD>`; generated `TEST_FIXTURE_PASSWORD` dynamically at runtime via `secrets.token_urlsafe(12)`.
+- Removed `env_file:` from `docker-compose.yml` and passed all 14 `api` env vars explicitly via Compose interpolation.
+- Switched frontend `lint` script from deprecated `next lint` to `eslint .` with flat-config build ignores.
+- Added `pip-audit -r requirements-dev.txt` (zero ignores) to CI alongside `requirements.txt`.
+- Refactored `frontend/src/lib/auth.tsx` (`syncSessionUser`), `frontend/src/components/auth/AuthScreen.tsx` (single unified `handleSubmit`), `backend/app/deps.py` (`get_refresh_cookie`), and `backend/app/security.py` (`AuthRateLimitScope` `StrEnum`).
+- Removed duplicated path-mapping table from `README.md`, clarified mutually exclusive `alembic upgrade head` vs `database/schema.sql` setup paths in `README.md` and `HowToSetup.md`.
+
 ## [1.0.4] - 2026-12-30
 
 ### Changed
